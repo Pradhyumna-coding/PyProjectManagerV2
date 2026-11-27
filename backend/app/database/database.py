@@ -1,12 +1,10 @@
 from datetime import datetime, timezone
-from sqlalchemy import create_engine, select, insert, update
+from sqlalchemy import create_engine, select, insert, update, event
 from sqlalchemy.orm import Session, sessionmaker
-from typing import Literal
 from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import create_engine, select, insert, update
-
-from sqlalchemy.exc import IntegrityError
+from fastapi import HTTPException
 
 from ..core.security import hashPassword
 from ..core.config import DATABASE_URL
@@ -32,6 +30,12 @@ engine = create_engine(
     connect_args={"check_same_thread": False},
     echo = False
 )
+
+@event.listens_for(engine, "connect")
+def set_sqlite_pragma(dbapi_conn, conn_rec):
+    cursor = dbapi_conn.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()
 
 SessionLocal = sessionmaker(autoflush=False, autocommit=False, bind=engine)
 
@@ -214,14 +218,17 @@ def disableUser(db:Session, currentUser:UserPydantic,):
 # Teams
 ##################################
 
-def check_team_lead(db : Session,team_id : str,current_user):
-    """ checker function if logged in user is a team_lead"""
-    
-    if(db.get(TeamDb,team_id).team_lead_id != current_user.user_id):
-            return False
-    
-    return True
+def check_team_lead(db: Session, team_id: str, current_user):
+    """Checks whether the logged-in user is the team lead."""
 
+    team_db = db.get(TeamDb, team_id)
+
+    if team_db is None:
+        raise HTTPException(status_code=404, detail="Team does not exist")
+
+    if team_db.team_lead_id != current_user.user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
 def getTeamRole(db:Session, teamId:str, userId:str):
     stmt = (
         select(Team_MemberDb.role)
@@ -237,7 +244,7 @@ def getTeamRole(db:Session, teamId:str, userId:str):
 
 def getTeamById(db:Session,team_id : str):
     """ Gets back a team if team_id exist """
-    test = team_id in db.get(TeamDb,team_id)
+    test = db.get(TeamDb,team_id)
     if test is None:
         return None
     else:
@@ -258,7 +265,7 @@ def createTeam(db:Session,team:Team_Create,current_user):
     insertValues["created_by"] = current_user.user_id
     insertValues["created_at"] = datetime.now(timezone.utc)
 
-    stmt = select(TeamDb).values(**insertValues)
+    stmt = insert(TeamDb).values(**insertValues)
     db.execute(stmt)
     db.commit()
     return Team_Info(**insertValues)
@@ -278,27 +285,21 @@ def addMember(db:Session,team_id : str,member : Team_Members_Add,current_user):
     insertValues["team_id"] = team_id
     insertValues["joined_at"] = datetime.now(timezone.utc)
 
-    stmt = select(Team_MemberDb).values(**insertValues)
+    stmt = insert(Team_MemberDb).values(**insertValues)
     db.execute(stmt)
     db.commit()
     return Team_Members_Info(**insertValues)
 
-def patchTeam(db : Session,team_id : str,team : Team_Info,current_user):
-    """Changes partial information about team returns the modified team """
-    newTeam = team.model_dump(exclude_none=True)
-
+def patchTeam(db : Session,team_id : str,team : dict):
     """ now directly updates values"""
-    stmt = (update(UserDb).where(TeamDb.team_id == team_id).values(**newTeam).returning(UserDb))
+    stmt = (update(TeamDb).where(TeamDb.team_id == team_id).values(**team).returning(TeamDb))
     updatedTeam = db.scalar(stmt)
     db.commit()
     return updatedTeam
 
-def patchTeamMember(db:Session,team_id : str,member : Team_Members_Info):
-    """Changes partial information about team member and returns the modified team member"""
-    newMember = member.model_dump(exclude_none=True)
-
+def patchTeamMember(db:Session,team_id : str,user_id : str,member : dict):
     """ now updating the values"""
-    stmt = (update(Team_MemberDb).where(Team_MemberDb.team_id == team_id).values(**newMember).returning(Team_MemberDb))
+    stmt = (update(Team_MemberDb).where(Team_MemberDb.team_id == team_id,member.user_id == user_id).values(**member).returning(Team_MemberDb))
     updatedMember = db.scalar(stmt)
     db.commit()
     return updatedMember
@@ -425,8 +426,13 @@ def deleteProjectDb(db:Session, projectSlug:str):
 ##################################
 
 
-def getTaskById(db: Session, task_id: str):
-    task = db.scalar(select(TaskDb).where(TaskDb.task_id == task_id))
+def getTaskById(db: Session, task_id: str, project_id:str|None = None):
+    stmt = select(TaskDb).where(TaskDb.task_id == task_id)
+
+    if project_id:
+        stmt = stmt.where(TaskDb.project_id == project_id)
+
+    task = db.scalar(stmt)
     return TaskPydantic.model_validate(task) if task is not None else None
 
 
@@ -464,13 +470,13 @@ def createTask(db: Session, task: TaskCreate, created_by: str):
     })
 
     try:
-        db.execute(insert(TaskDb).values(**values))
+        task = db.scalar(insert(TaskDb).values(**values).returning(TaskDb))
         db.commit()
     except IntegrityError:
         db.rollback()
         raise
 
-    return getTaskById(db, task.task_id)
+    return TaskPydantic.model_validate(task)
 
 
 def modifyTask(db: Session, task_id: str, modifiedTask: TaskModify):
@@ -496,11 +502,8 @@ def modifyTask(db: Session, task_id: str, modifiedTask: TaskModify):
 
 
 def deleteTask(db: Session, task_id: str):
-    task = db.get(TaskDb, task_id)
-    if task is None:
-        return None
+    stmt = delete(TaskDb).where(TaskDb.task_id==task_id)
+    deleted_id = db.scalar(stmt)
 
-    db.delete(task)
-    db.commit()
-    return True
+    return bool(deleted_id)
 

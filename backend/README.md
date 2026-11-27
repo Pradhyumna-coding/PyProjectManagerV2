@@ -36,11 +36,18 @@ You are finally done!! Checkout the backend by activating the environment and ru
 - pygit2 : To manage Pull requests and access file content in Python
 - python-dotenv : To read .env and access variables in it
 
-# Folder Structure
+
+# Files
+
+## Folder Structure
 ```text
 PyProjectManager/
+├── README.md
 ├── pyproject.toml
+├── uv.lock
 ├── alembic.ini
+├── requirements.txt
+├── .env
 ├── manager.db
 ├── storage/
 │   ├── projects/
@@ -56,6 +63,7 @@ PyProjectManager/
     │   ├── users.py
     │   ├── teams.py
     │   ├── projects.py
+    │   ├── project_git.py
     │   ├── tasks.py
     │   └── git_http.py
     ├── core/
@@ -77,7 +85,5 @@ PyProjectManager/
     └── git_services/
         └── git_service.py  
 ```
-
----
 
 
