@@ -272,12 +272,22 @@ def createTeam(db:Session,team:Team_Create,current_user):
     insertValues["created_by"] = current_user.user_id
     insertValues["created_at"] = datetime.now(timezone.utc)
 
-    stmt = insert(TeamDb).values(**insertValues)
-    db.execute(stmt)
-    db.commit()
-    return Team_Info(**insertValues)
+    try:
+        stmt = insert(TeamDb).values(**insertValues)
 
-def addMember(db:Session,team_id : str,member : Team_Members_Add,current_user):
+        db.execute(stmt)
+        db.commit()
+
+        return Team_Info(**insertValues)
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Team already exists or a database constraint was violated"
+        )
+
+def addMember(db:Session,team_id : str,member : Team_Members_Add):
     """Add a new member in the team
     
     Attributes :
@@ -292,19 +302,29 @@ def addMember(db:Session,team_id : str,member : Team_Members_Add,current_user):
     insertValues["team_id"] = team_id
     insertValues["joined_at"] = datetime.now(timezone.utc)
 
-    stmt = insert(Team_MemberDb).values(**insertValues)
-    db.execute(stmt)
-    db.commit()
-    return Team_Members_Info(**insertValues)
+    try:
+        stmt = insert(Team_MemberDb).values(**insertValues)
 
-def patchTeam(db : Session,team_id : str,team : dict):
+        db.execute(stmt)
+        db.commit()
+
+        return Team_Members_Info(**insertValues)
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Member already exists or a database constraint was violated"
+        )
+
+def patchTeam(db : Session,team_id : str,team : Team_Update):
     """ now directly updates values"""
     stmt = (update(TeamDb).where(TeamDb.team_id == team_id).values(**team).returning(TeamDb))
     updatedTeam = db.scalar(stmt)
     db.commit()
     return updatedTeam
 
-def patchTeamMember(db:Session,team_id : str,user_id : str,member : dict):
+def patchTeamMember(db:Session,team_id : str,user_id : str,member : Team_Member_Update):
     """ now updating the values"""
     stmt = (update(Team_MemberDb).where(Team_MemberDb.team_id == team_id,member.user_id == user_id).values(**member).returning(Team_MemberDb))
     updatedMember = db.scalar(stmt)
@@ -486,17 +506,20 @@ def createTask(db: Session, task: TaskCreate, created_by: str):
     return TaskPydantic.model_validate(task)
 
 
-def modifyTask(db: Session, task_id: str, modifiedTask: TaskModify):
+def modifyTask(db: Session, task_id: str, project_id: str, modifiedTask: TaskModify):
     values = modifiedTask.model_dump(exclude_none=True)
     if not values:
-        return getTaskById(db, task_id)
+        return getTaskById(db, task_id, project_id)
 
     values["updated_at"] = datetime.now(timezone.utc)
 
     try:
         task = db.scalar(
             update(TaskDb)
-            .where(TaskDb.task_id == task_id)
+            .where(
+                TaskDb.task_id == task_id,
+                TaskDb.project_id == project_id,
+            )
             .values(**values)
             .returning(TaskDb)
         )
@@ -508,9 +531,17 @@ def modifyTask(db: Session, task_id: str, modifiedTask: TaskModify):
     return TaskPydantic.model_validate(task) if task is not None else None
 
 
-def deleteTask(db: Session, task_id: str):
-    stmt = delete(TaskDb).where(TaskDb.task_id==task_id).returning(TaskDb.task_id)
+def deleteTask(db: Session, task_id: str, project_id: str):
+    stmt = (
+        delete(TaskDb)
+        .where(
+            TaskDb.task_id == task_id,
+            TaskDb.project_id == project_id,
+        )
+        .returning(TaskDb.task_id)
+    )
     deleted_id = db.scalar(stmt)
+    db.commit()
 
     return bool(deleted_id)
 

@@ -23,6 +23,14 @@ router = APIRouter(tags=["teams"])
 def create_team(db:DatabaseDependence,
                 body: Annotated[Team_Create, Body()], current_user:CurrentActiveUserDependence):
     new_team = createTeam(db, body, current_user)
+
+    leadMember = Team_Members_Add.model_validate(
+        {
+        "user_id" : current_user.user_id,
+        "role" : TeamRole.LEAD,
+    }
+    )
+    addMember(db, new_team.team_id, leadMember)
     return new_team
 
 
@@ -53,7 +61,7 @@ def add_team_member(team_id : str,member : Team_Members_Add,db : DatabaseDepende
 
     """ all checks done now to add the team_member into the database we call a function """
 
-    new_member = addMember(db, team_id, member, current_user)
+    new_member = addMember(db, team_id, member)
     
     return new_member
 
@@ -75,7 +83,7 @@ def get_team(team_id : str,db : DatabaseDependence):
 
 
 """ gets back information about team_members using team_id"""
-@router.get("/teams/team_members/{team_id}",response_model = list[Team_Members_Info],status_code= 200,description = "Success")
+@router.get("/teams/{team_id}/members",response_model = list[Team_Members_Info],status_code= 200,description = "Success")
 def get_team_members(team_id : str,db : DatabaseDependence):
     test = getTeamById(db,team_id)
     if test is None:
@@ -102,43 +110,86 @@ def get_team_user_info(team_id : str,user_id : str,db : DatabaseDependence):
 
 """ to change partial information related to team """
 @router.patch("/teams/{team_id}",status_code=200,response_model=Team_Info,description="Success")
-def patchTeam(db: DatabaseDependence, team_id: str, team: Team_Update):
-    """Updates team information."""
+def patchTeam(db: DatabaseDependence, team_id: str, team: Team_Update, currentUser:CurrentActiveUserDependence):
+    """Updates team information for members of the team."""
+
+    existingTeam = db.get(TeamDb, team_id)
+    if existingTeam is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Team was not found"
+        )
+
+    if getTeamRole(db, team_id, currentUser.user_id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied"
+        )
 
     updateValues = team.model_dump(exclude_unset=True)
 
-    stmt = (
-        update(TeamDb)
-        .where(TeamDb.team_id == team_id)
-        .values(**updateValues)
-        .returning(TeamDb)
-    )
+    try:
+        stmt = (
+            update(TeamDb)
+            .where(TeamDb.team_id == team_id)
+            .values(**updateValues)
+            .returning(TeamDb)
+        )
 
-    updatedTeam = db.scalar(stmt)
-    db.commit()
+        updatedTeam = db.scalar(stmt)
 
-    return updatedTeam
+        db.commit()
+        return updatedTeam
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Team update violates a database constraint"
+        )
+
 """ to change team_member related info """
 @router.patch("/teams/{team_id}/members/{user_id}",status_code=200,response_model=Team_Members_Info,description="Success")
-def patchTeamMember(db: DatabaseDependence,team_id: str,user_id: str,member: Team_Member_Update):
+def patchTeamMember(db: DatabaseDependence,team_id: str,user_id: str,member: Team_Member_Update,current_user:CurrentActiveUserDependence):
     """Updates the role of a team member."""
-
+    
+    """ Checks if he has access"""
+    team = db.query(TeamDb).filter(TeamDb.team_id == team_id).first()
     updateValues = member.model_dump(exclude_unset=True)
-
-    stmt = (
-        update(Team_MemberDb)
-        .where(
-            Team_MemberDb.team_id == team_id,
-            Team_MemberDb.user_id == user_id
+    if team.team_lead_id != current_user.user_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied"
         )
-        .values(**updateValues)
-        .returning(Team_MemberDb)
-    )
+    try:
+        stmt = (
+            update(Team_MembersDb)
+            .where(
+                Team_MembersDb.team_id == team_id,
+                Team_MembersDb.user_id == user_id
+            )
+            .values(**updateValues)
+            .returning(Team_MembersDb)
+        )
 
-    updatedMember = db.scalar(stmt)
-    db.commit()
+        updatedMember = db.scalar(stmt)
 
-    return updatedMember
+        if updatedMember is None:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Team Member was not found"
+            )
+
+        db.commit()
+        return updatedMember
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Member update violates a database constraint"
+        )
 
 ##################################
 # Delete
@@ -163,7 +214,7 @@ def delete_team(team_id : str,db : DatabaseDependence,current_user:CurrentActive
     return
 
 """deleting a team_member using team_id and user_id """
-@router.delete("/teams/{team_id}/{user_id}",status_code= 200,description="Success")
+@router.delete("/teams/{team_id}/members/{user_id}",status_code= 200,description="Success")
 def delete_team_member(team_id : str,user_id : str,db : DatabaseDependence,current_user : CurrentActiveUserDependence):
     """ checks if user exist in the team"""
     member = db.query(Team_MembersDb).filter(Team_MembersDb.team_id == team_id,Team_MembersDb.user_id == user_id).first()

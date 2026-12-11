@@ -43,7 +43,7 @@ def createTaskEndpoint(
 
     if payload.project_id != project.project_id:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Task project_id must match the project in the URL",
         )
 
@@ -123,7 +123,7 @@ def patchProjectTask(
                 detail="Assignee not found",
             )
 
-    updatedTask = modifyTask(db, taskId, payload)
+    updatedTask = modifyTask(db, taskId, project.project_id, payload)
     if updatedTask is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -147,8 +147,8 @@ def deleteProjectTask(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Current user cannot modify tasks in this project",
         )
-    
-    if not deleteTask(db, taskId):
+
+    if not deleteTask(db, taskId, project.project_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Task not found"
