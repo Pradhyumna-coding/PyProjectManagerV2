@@ -1,29 +1,30 @@
 from datetime import datetime, timezone
-from sqlalchemy import create_engine, select, insert, update, event
-from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy import delete
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy import create_engine, select, insert, update
+
 from fastapi import HTTPException
+from sqlalchemy import create_engine, select, insert, update
+from sqlalchemy import delete
+from sqlalchemy import event
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, sessionmaker
 
-from ..core.security import hashPassword
-from ..core.config import DATABASE_URL
+from app.core.config import DATABASE_URL
+from app.core.security import hashPassword
+
 # User Models
-from ..datamodels.user import User as UserPydantic
-from ..datamodels.user import UserSignUp, UserInternal, UserModify
-from .dataschemas.user import User as UserDb
+from app.datamodels.user import User as UserPydantic
+from app.datamodels.user import UserSignUp, UserModify
+from dataschemas.user import User as UserDb
 # Team Models
-from ..datamodels.team import *
-from .dataschemas.team import Team as TeamDb
-from .dataschemas.team import Team_Member as Team_MemberDb
+from app.datamodels.team import *
+from dataschemas.team import Team as TeamDb
+from dataschemas.team import Team_Member as Team_MemberDb
 # Project Models
-from ..datamodels.project import *
-from .dataschemas.project import Project as ProjectDb
+from app.datamodels.project import *
+from dataschemas.project import Project as ProjectDb
 # Task Models
-from ..datamodels.tasks import TaskCreate, TaskModify, TaskStatus, TaskPriority
-from ..datamodels.tasks import Task as TaskPydantic
-from .dataschemas.task import Task as TaskDb
-
+from app.datamodels.tasks import Task as TaskPydantic
+from app.datamodels.tasks import TaskCreate, TaskModify, TaskStatus, TaskPriority
+from dataschemas.task import Task as TaskDb
 
 engine = create_engine(
     url = DATABASE_URL,
@@ -187,7 +188,7 @@ def modifyUser(db:Session, currentUser:UserPydantic, modifiedUser:UserModify):
     
     Attributes:
         db : Database Session
-        user : User model containing user_id on which update happens
+        currentUser : User model containing user_id on which update happens
         modifiedUser : UserModify containing the fields to update and None if they are not to be modified
         
     Returns:
@@ -225,18 +226,18 @@ def disableUser(db:Session, currentUser:UserPydantic,):
 # Teams
 ##################################
 
-def check_team_lead(db: Session, team_id: str, current_user):
-    """Checks whether the logged-in user is the team lead."""
-
-    team_db = db.get(TeamDb, team_id)
-
-    if team_db is None:
-        raise HTTPException(status_code=404, detail="Team does not exist")
-
-    if team_db.team_lead_id != current_user.user_id:
-        raise HTTPException(status_code=403, detail="Access denied")
     
 def getTeamRole(db:Session, teamId:str, userId:str):
+    """Get the role of the user in given team
+
+    Attributes:
+        db : Database Session
+        teamId: Id of team
+        userId : Id of user
+
+    Returns:
+        TeamRole model of the user or None if the user is not part of the team
+    """
     stmt = (
         select(Team_MemberDb.role)
         .where(
@@ -250,22 +251,108 @@ def getTeamRole(db:Session, teamId:str, userId:str):
     return role
 
 def getTeamById(db:Session,team_id : str):
-    """ Gets back a team if team_id exist """
-    test = db.get(TeamDb,team_id)
-    if test is None:
-        return None
-    else:
-        return test
+    """ Get the team by team id
 
-def createTeam(db:Session,team:Team_Create,current_user):
+    Attributes:
+        db : Database session
+        team_id : Team id of team to return
+
+    Returns:
+        Team_Info model of team in database if it exists else None
+    """
+    stmt = (
+        select(TeamDb)
+        .where(
+            TeamDb.team_id == team_id,
+        )
+    )
+    team = db.scalar(stmt)
+    if not team:
+        return None
+
+    teamPy = TeamInfo.model_validate(team)
+    return teamPy
+
+def getTeamBySlug(db:Session,teamSlug : str):
+    """ Get the team by team slug
+
+    Attributes:
+        db : Database session
+        teamSlug : Slug of team to return
+
+    Returns:
+        Team_Info model of team in database if it exists else None
+    """
+    stmt = (
+        select(TeamDb)
+        .where(
+            TeamDb.slug == teamSlug,
+        )
+    )
+    team = db.scalar(stmt)
+    if not team:
+        return None
+
+    teamPy = TeamInfo.model_validate(team)
+    return teamPy
+
+def getTeamMemberDb(db : Session, teamId:str, userId:str):
+    """Get Team Member details from given team id and member id
+
+    Args:
+        db: Database session
+        teamId: Team id of team for which member details are to be found
+        userId: user id of member to be found
+
+    Returns:
+        TeamMemberInfo model of team member details in database if it exists else None
+    """
+    stmt = select(Team_MemberDb).where(
+        Team_MemberDb.team_id==teamId,
+        Team_MemberDb.user_id==userId
+    )
+
+    member = db.scalar(stmt)
+    if not member:
+        return None
+
+    return TeamMembersInfo.model_validate(member)
+
+def getTeamMembersDb(db:Session, teamId:str, role=None):
+    """Get all team members of team with given teamId
+    Filtering also happens based on role if given
+
+    Args:
+        db: Database session
+        teamId: teamId of team whose members are to be returned
+        role : Role on which filter is applied, if None no filter is applied
+
+    Returns:
+        list[TeamMembersInfo] containing role and other details of all members
+    """
+    stmt = select(Team_MemberDb).where(Team_MemberDb.team_id==teamId)
+
+    if role:
+        stmt=stmt.where(Team_MemberDb.role==role)
+
+    members = db.scalars(stmt).all()
+
+    return [TeamMembersInfo.model_validate(member) for member in members]
+
+def createTeamDb(db:Session,team:TeamCreate,current_user):
     """Creates new team in the database
+    Adds team lead and creation time and by using current_user
 
     Attributes : 
-    db : Database Session
-    team : Team_Create model containing all details of the team
+        db : Database Session
+        team : Team_Create model containing all details of the team
+        current_user : User who sent the request
 
     Returns :
         Team_Info model of the team if created successfully
+
+    Raises:
+        IntegrityError: If database constraint is violated
     """
     insertValues = team.model_dump()
     insertValues["team_lead_id"] = current_user.user_id
@@ -278,26 +365,36 @@ def createTeam(db:Session,team:Team_Create,current_user):
         db.execute(stmt)
         db.commit()
 
-        return Team_Info(**insertValues)
+        return TeamInfo(**insertValues)
 
     except IntegrityError:
         db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="Team already exists or a database constraint was violated"
-        )
+        raise
 
-def addMember(db:Session,team_id : str,member : Team_Members_Add):
-    """Add a new member in the team
+def addMemberDb(
+    db:Session,
+    team_id : str,
+    member : TeamMembersAdd
+    ):
+    """Add a new member in the team if his role is not TeamRole.DEFAULT
+    Adds new member with current time as joined_at time.
+    If member role is TeamRole.DEFAULT does not add it and returns None
     
-    Attributes :
-    db : Database Session
-    Team_Members_Add containing required to add a team member
+    Attributes:
+        db : Database Session
+        team_id : team id of team to which member must be added
+        member : details to add a team member
 
-    Return :
-    team member info and succcess code
+    Returns:
+        Team_Members_Info model of member if successfully created
+        None if member role is TeamRole.DEFAULT
 
+    Raises:
+        IntegrityError: If database constraint is violated
     """
+    if member.role == TeamRole.DEFAULT:
+        return None
+
     insertValues = member.model_dump()
     insertValues["team_id"] = team_id
     insertValues["joined_at"] = datetime.now(timezone.utc)
@@ -308,29 +405,112 @@ def addMember(db:Session,team_id : str,member : Team_Members_Add):
         db.execute(stmt)
         db.commit()
 
-        return Team_Members_Info(**insertValues)
+        return TeamMembersInfo(**insertValues)
 
     except IntegrityError:
         db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="Member already exists or a database constraint was violated"
-        )
+        raise
 
-def patchTeam(db : Session,team_id : str,team : Team_Update):
-    """ now directly updates values"""
-    stmt = (update(TeamDb).where(TeamDb.team_id == team_id).values(**team).returning(TeamDb))
-    updatedTeam = db.scalar(stmt)
+def patchTeamDb(db : Session,team_id : str,teamUpdate : TeamUpdate):
+    """Update team details
+
+    Attributes:
+        db : Database session
+        teamUpdate : details to change
+
+    Returns:
+        TeamInfo model of updated team
+
+    Raises:
+        IntegrityError: If database constraint is violated
+    """
+    values = teamUpdate.model_dump(exclude_none=True)
+    try:
+        stmt = (update(TeamDb)
+                .where(TeamDb.team_id == team_id)
+                .values(**values)
+                .returning(TeamDb))
+        updatedTeam = db.scalar(stmt)
+        db.commit()
+
+        return TeamInfo.model_validate(updatedTeam)
+
+    except IntegrityError:
+        db.rollback()
+        raise
+
+def updateTeamLead(db:Session, team_id:str, newLeadId:str):
+    """Update the team lead
+    This is required inspite of patchTeamDb  because TeamUpdate does not have team_lead_id as a field
+
+    Args:
+        db: Database Session
+        team_id: Team id of team to update
+        newLeadId: Id of new lead
+
+    Returns:
+        newLeadId is returned back if successfully changed else None
+    """
+
+    stmt = (update(TeamDb)
+            .where(TeamDb.team_id==team_id)
+            .values(team_lead_id=newLeadId)
+            .returning(TeamDb.team_lead_id))
+    leadId = db.scalar(stmt)
     db.commit()
-    return updatedTeam
 
-def patchTeamMember(db:Session,team_id : str,user_id : str,member : Team_Member_Update):
-    """ now updating the values"""
-    stmt = (update(Team_MemberDb).where(Team_MemberDb.team_id == team_id,member.user_id == user_id).values(**member).returning(Team_MemberDb))
+    return leadId
+
+def patchTeamMemberDb(
+    db:Session,
+    team_id : str,
+    user_id : str,
+    member : TeamMemberUpdate
+    ):
+    """Update team member table
+
+    Attributes:
+        db: Database Session
+        team_id : team_id of team of member who should be updated
+        user_id : user_id of member who should be updated
+        member : details to change of member
+
+    Returns:
+        TeamMemberInfo model of updated info of team member
+    """
+
+    values = member.model_dump(exclude_none=True)
+    stmt = (update(Team_MemberDb)
+            .where(
+            Team_MemberDb.team_id == team_id,
+            Team_MemberDb.user_id == user_id)
+            .values(**values)
+            .returning(Team_MemberDb))
     updatedMember = db.scalar(stmt)
     db.commit()
-    return updatedMember
+    return TeamMembersInfo.model_validate(updatedMember)
 
+
+def deleteTeamDb(db:Session,team_id:str):
+    """Delete team with team_id
+
+    Args:
+        db: Database Session
+        team_id: Team id fo team to delete
+    """
+    stmt = delete(TeamDb).where(TeamDb.team_id==team_id)
+
+    db.execute(stmt)
+    db.commit()
+
+def deleteTeamMemberDb(db:Session, team_id:str, user_id:str):
+    stmt = delete(Team_MemberDb).where(
+        Team_MemberDb.team_id==team_id,
+        Team_MemberDb.user_id==user_id
+    )
+
+    db.execute(stmt)
+    db.commit()
 
 
 ##################################

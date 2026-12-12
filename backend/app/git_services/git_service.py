@@ -20,11 +20,11 @@ def getRepo(path:Path):
         repo.free()
 
 def initRepo(path:Path, initialBranch="main"):
-    """Initlialises a repo at given path with given branch
+    """Initializes a repo at given path with given branch
     
     Attributes:
         path : server path where the bare repo should be initialized
-        initialBranch : branch at which repo should be initilized and HEAD should be set
+        initialBranch : branch at which repo should be initialized and HEAD should be set
     
     Returns:
         Repository object containing all info about the bare repo

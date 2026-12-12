@@ -1,19 +1,29 @@
-from fastapi import Depends, HTTPException, status, Path, Request
-from fastapi.security import OAuth2PasswordBearer, HTTPBasic, HTTPBasicCredentials
-from jwt.exceptions import InvalidTokenError, ExpiredSignatureError
-from typing import Annotated
-from sqlalchemy.orm import Session
-import uuid 
-from pygit2 import Repository
+import uuid
 from pathlib import Path as FilePath
+from typing import Annotated
 
-from ..core.security import decodeAccessToken, TokenData, verifyPassword
-from ..database.database import getUserByName, getUserById, getDb, getProjectBySlug, getTeamRole, getUserHashedPassword
-from ..datamodels.user import User
-from ..datamodels.project import ProjectRead
-from ..datamodels.team import TeamRole
+from fastapi import Depends, HTTPException, status, Path, Request
+from fastapi.security import OAuth2PasswordBearer, HTTPBasic
+from jwt.exceptions import InvalidTokenError, ExpiredSignatureError
+from pygit2 import Repository
+from sqlalchemy.orm import Session
+
 from app.core.config import BASE_PROJECTS_FOLDER
-from ..git_services.git_service import getRepo
+from app.core.security import decodeAccessToken, TokenData, verifyPassword
+from app.database.database import (
+    getUserByName,
+    getUserById,
+    getDb,
+    getProjectBySlug,
+    getTeamRole,
+    getUserHashedPassword,
+    getTeamById,
+    getTeamBySlug
+)
+from app.datamodels.project import ProjectRead
+from app.datamodels.team import TeamRole, TeamInfo
+from app.datamodels.user import User
+from app.git_services.git_service import getRepo
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/token")
 
@@ -22,7 +32,7 @@ DatabaseDependence = Annotated[Session, Depends(getDb)]
 
 def authenticateUser(db, username, password):
     """Authenticates user with username and password
-    If the user is diabled or does not exists it returns False
+    If the user is disabled or does not exist it returns False
     
     Attributes:
         username : username of the user
@@ -57,7 +67,7 @@ def getCurrentUser(token:Annotated[str, Depends(oauth2_scheme)],
 
     Raises:
         HTTPException : With 401 UNAUTHORIZED error 
-            if token cannnot be decoded, the user_id is invalid, user_id or the user does not exist.  
+            if token cannot be decoded, the user_id is invalid, user_id or the user does not exist.
         HTTPException : With 401 UNAUTHORIZED error - "Expired Token" if the token has expired.
     """
     credentialException = HTTPException(
@@ -69,8 +79,8 @@ def getCurrentUser(token:Annotated[str, Depends(oauth2_scheme)],
 
     try:
         data = decodeAccessToken(token)
-        user_id =  data.get("sub") # sub stores the user_id, as per standard paractice
-        expire_time = data.get("exp") # exp stores the time the token expires
+        user_id =  data.get("sub") # sub stores the user_id, as per standard practice
+        data.get("exp")
 
         if user_id is None:  # We do not need to check exp time as it is managed by jwt.decode()
             raise credentialException
@@ -85,7 +95,7 @@ def getCurrentUser(token:Annotated[str, Depends(oauth2_scheme)],
             headers={"WWW-Authenticate": "Bearer"},
         )
     except (InvalidTokenError, ValueError): #If jwt is not able to decode token it will raise this error
-        # We raise a more understandble error else it would just be a server error, it also makes sure our server does not crash
+        # We raise a more understandable error else it would just be a server error, it also makes sure our server does not crash
         raise credentialException 
 
     #Check user actually exists in our database
@@ -96,7 +106,7 @@ def getCurrentUser(token:Annotated[str, Depends(oauth2_scheme)],
 
     return user
 CurrentUserDependence = Annotated[User, Depends(getCurrentUser)]
-"""Dependency Injection for injection the User into a function"""
+"""Dependency Injection for injection the User from OAuth2 token"""
 
 def getCurrentActiveUser(user:CurrentUserDependence):
     """Function to get the user who sent the request from JWT token adn making sure he is active
@@ -116,7 +126,54 @@ def getCurrentActiveUser(user:CurrentUserDependence):
         raise HTTPException(status_code=400, detail="Inactive User")
     return user
 CurrentActiveUserDependence = Annotated[User,Depends(getCurrentActiveUser)]
-"""Dependency Injection for injection the User into a function only if he is active"""
+"""Dependency Injection for injection the User from OAuth2 token only if he is active"""
+
+def getTeamDep(
+    db:DatabaseDependence,
+    teamSlug:Annotated[str, Path()]
+    ):
+
+    team = getTeamBySlug(db, teamSlug)
+    if not team:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Team does not exists"
+        )
+
+    return team
+TeamDependence = Annotated[TeamInfo, Depends(getTeamDep)]
+
+def checkTeamAccess(
+    db:DatabaseDependence,
+    user:CurrentActiveUserDependence,
+    team : TeamDependence):
+
+    role = getTeamRole(db, team.team_id, user.user_id)
+
+    if role not in [TeamRole.LEAD, TeamRole.CONTRIBUTOR]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Current user is not lead or contributor"
+        )
+
+    return user
+TeamAccessDependence = Annotated[User, Depends(checkTeamAccess)]
+
+def checkTeamLead(
+    db:DatabaseDependence,
+    user:CurrentActiveUserDependence,
+    team : TeamDependence):
+
+    role = getTeamRole(db, team.team_id, user.user_id)
+
+    if role != TeamRole.LEAD:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Current user is not team lead"
+        )
+
+    return user
+TeamLeadDependence = Annotated[User, Depends(checkTeamLead)]
 
 def getProjectDep(db:DatabaseDependence,projectSlug:Annotated[str, Path()]):
     """Function to inject the project from project slug in url path
@@ -141,7 +198,7 @@ def getProjectDep(db:DatabaseDependence,projectSlug:Annotated[str, Path()]):
 
     return project
 ProjectDependence = Annotated[ProjectRead, Depends(getProjectDep)]
-"""Depedency Injection for injecting the project from project slug in url"""
+"""Dependency Injection for injecting the project from project slug in url"""
 
 
 
@@ -151,15 +208,15 @@ async def getGitUser(db:DatabaseDependence,request:Request):
     """Authenticator for git users.\n
     This is used when user uses `git` to communicate with the server as git does not use JWT tokens.\n
     `git` uses HTTP Basics to send the user and password that is verified.
-    However if the username or password are wrong or do not exist it raises an HTTP Exception with "WWW-Authenticate" header so that git can ask user to login.\n
-    We use fastApi's HTTPBasic to parse the raw request and give the credentials
+    However, if the username or password are wrong or do not exist it raises an HTTP Exception with "WWW-Authenticate" header so that git can ask user to login.\n
+    We use FastAPI's HTTPBasic to parse the raw request and give the credentials
 
 
     Attributes:
         request : The raw request sent to the server
 
     Returns:
-        User model containg all the details of the user
+        User model containing all the details of the user
 
     Raises:
         HTTPException:  With 401 UNAUTHORIZED error if the username or password are wrong    
@@ -185,7 +242,7 @@ CurrentGitUserDependence = Annotated[User, Depends(getGitUser)]
 def getUserProjectAccess(db:Session, project:ProjectRead, userId:str):
     """Function to get a user's level of access to a project. \n
     Returns a tuple containing if the user has access and the access level. \n
-    NOTE: It does not check if the project is private or public which must be done seperately. \n
+    NOTE: It does not check if the project is private or public which must be done separately. \n
     If the project is owned by the user returns (True, `TeamRole.LEAD`).
     If the project is owned by a team returns the access and team role of the user.
     
@@ -200,7 +257,7 @@ def getUserProjectAccess(db:Session, project:ProjectRead, userId:str):
     """
 
     if project.owner_user_id:
-        if (project.owner_user_id==userId):
+        if project.owner_user_id==userId:
             return (True, TeamRole.LEAD)
         else:
             return (False, TeamRole.DEFAULT)

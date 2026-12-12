@@ -1,11 +1,10 @@
-from typing import Annotated, Any, Literal
-from fastapi import APIRouter, Depends, HTTPException, status, Body, Path, Query, Request, Response
 import asyncio
 import gzip
+from typing import Literal
 
-from ..database.database import *
-from ..core.config import *
-from .dependencies import *
+from fastapi import APIRouter, Query, Response
+
+from app.api.dependencies import *
 
 router = APIRouter(tags=["git"])
 
@@ -18,8 +17,8 @@ async def verifyGitAccess(
     ):
     """Verifier to make sure that the git user can access the project.\n
     For Public projects allows cloning, pulling, forking even without authorization.
-    However for pushing to public projects we verify the user from git request header.\n
-    For Private projects, we need the user to be logged in and we verify he has access and can modify the project.
+    However, for pushing to public projects we verify the user from git request header.\n
+    For Private projects, we need the user to be logged in, and we verify he has access and can modify the project.
     
     Attributes:
         db : Database session to get user details if required from database
@@ -42,7 +41,7 @@ async def verifyGitAccess(
     )
 
     if not project.is_private:
-        # Logged in user only for push but allow both logged in and non logged in user for pull
+        # Logged-in user only for push but allow both logged in and non-logged-in user for pull
         if service == "git-upload-pack":
             return None
         else:
@@ -67,9 +66,9 @@ async def verifyGitAccess(
 
         return currentUser
         
-def formatReponse(stdout:bytes):
+def formatResponse(stdout:bytes):
     """Parse the raw response sent by git-http.\n
-    Parses the reponse, creates the header dictionary and returns it along with the content
+    Parses the response, creates the header dictionary and returns it along with the content
     
     Attributes:
         stdout: Raw output from git-http
@@ -78,11 +77,11 @@ def formatReponse(stdout:bytes):
         A tuple with the header dict and the raw body
     """
 
-    # Git adds the headers at top and seperates the content by "\r\n\r\n" so we split it there
+    # Git adds the headers at top and separates the content by "\r\n\r\n" so we split it there
     rawHeaders, rawBody = stdout.split(b"\r\n\r\n", 1)
     headerStr = rawHeaders.decode()
 
-    # Reponse header
+    # Response header
     headersDict = {}
     for line in headerStr.splitlines():
         key, value = line.split(":",1 )
@@ -106,7 +105,7 @@ async def gitInfo(
         db : Injected Database session
 
     Returns:
-        Reponse containg the header and body of response from git-http
+        Reponse containing the header and body of response from git-http
     """
 
     currentUser : User|None = await verifyGitAccess(db, service, project, request)
@@ -135,7 +134,7 @@ async def gitInfo(
 
     stdout, stderr = await proc.communicate()
 
-    headersDict, rawBody = formatReponse(stdout)
+    headersDict, rawBody = formatResponse(stdout)
 
     return Response(content=rawBody, headers=headersDict)
 
@@ -153,13 +152,13 @@ async def gitUploadPack(
         db : Injected Database session
 
     Returns:
-        Reponse containg the header and body of response from git-http
+        Reponse containing the header and body of response from git-http
     """
 
 
     service = "git-upload-pack" # We set the service here since we know it 
 
-    currentUser : User|None = await verifyGitAccess(db, service, project, request)
+    await verifyGitAccess(db, service, project, request)
 
     env = {
         "GIT_PROJECT_ROOT": str(BASE_PROJECTS_FOLDER.absolute().resolve()),
@@ -181,7 +180,7 @@ async def gitUploadPack(
     reqBody = await request.body() # get the raw request body sent by git
     stdout, stderr = await proc.communicate(input=reqBody)
 
-    headersDict, rawBody = formatReponse(stdout)
+    headersDict, rawBody = formatResponse(stdout)
 
     return Response(content=rawBody, headers=headersDict)
 
@@ -198,7 +197,7 @@ async def gitReceivePack(
         db : Injected Database session
 
     Returns:
-        Reponse containg the header and body of response from git-http
+        Reponse containing the header and body of response from git-http
     """
 
     service = "git-receive-pack" # We set the service here since we know it
@@ -211,7 +210,7 @@ async def gitReceivePack(
             detail="Current User does not have access to Project"
         )
 
-    # Decompress if Git CLI gzipped the packfile request
+    # Decompress if Git CLI gzipped the pack file request
     reqBody = await request.body() # get the raw request body sent by git
     if request.headers.get("content-encoding") == "gzip":
         reqBody = gzip.decompress(reqBody)
@@ -239,6 +238,6 @@ async def gitReceivePack(
 
     stdout, stderr = await proc.communicate(input=reqBody)
 
-    headersDict, rawBody = formatReponse(stdout)
+    headersDict, rawBody = formatResponse(stdout)
 
     return Response(content=rawBody, headers=headersDict)

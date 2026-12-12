@@ -1,234 +1,329 @@
-from sqlalchemy.orm import Session
-from fastapi import APIRouter, Depends, HTTPException, status, Body
-from typing import Annotated
+from fastapi import APIRouter, Body, Path, Query
 
-from ..database.database import *
-from ..datamodels.team import Team_Create,Team_Members_Add,Team_Info,Team_Members_Info,Team_Member_Update,Team_Update
-from ..database.dataschemas.team import Team as TeamDb
-from ..database.dataschemas.user import User as UserDb
-from ..database.dataschemas.team import Team_Member as Team_MembersDb
-from ..core.security import createUUID
-from ..datamodels.user import UserInternal
-from .dependencies import *
+from dependencies import *
+from app.database.database import *
+from app.database.dataschemas.team import Team as TeamDb
+from app.database.dataschemas.team import Team_Member as Team_MembersDb
+from app.database.dataschemas.user import User as UserDb
+from app.datamodels.team import (
+    TeamCreate,
+    TeamMembersAdd,
+    TeamInfo,
+    TeamMembersInfo,
+    TeamMemberUpdate,
+    TeamUpdate,
+)
 
 router = APIRouter(tags=["teams"])
-
 
 ##################################
 # Post
 ##################################
 
-""" creating team by giving some team_info and returns response in team_info model """
-@router.post("/teams/",response_model=Team_Info,status_code=201,description="team successfully created")
-def create_team(db:DatabaseDependence,
-                body: Annotated[Team_Create, Body()], current_user:CurrentActiveUserDependence):
-    new_team = createTeam(db, body, current_user)
+@router.post("/teams/",response_model=TeamInfo,status_code=201,description="team successfully created")
+def create_team(
+    db:DatabaseDependence,
+    teamDetails: Annotated[TeamCreate, Body()],
+    current_user:CurrentActiveUserDependence
+    ):
+    """Endpoint to create a new team by current user
+    The current user is added as team lead and automatically updated in members table
 
-    leadMember = Team_Members_Add.model_validate(
+    Attributes:
+        db : Injected database
+        teamDetails : details of new team to create
+        current_user : Current user who sent the request
+
+    Returns:
+        TeamInfo model of created team
+
+    Raises:
+        HTTPException HTTP_409_CONFLICT : If team existed or database constraint violated
+    """
+    try:
+        new_team = createTeamDb(db, teamDetails, current_user)
+    except IntegrityError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Team already exists or a database constraint was violated"
+        )
+
+    # Update Team Members table to add current_user as lead
+    leadMember = TeamMembersAdd.model_validate(
         {
-        "user_id" : current_user.user_id,
-        "role" : TeamRole.LEAD,
-    }
+            "user_id" : current_user.user_id,
+            "role" : TeamRole.LEAD,
+        }
     )
-    addMember(db, new_team.team_id, leadMember)
+    addMemberDb(db, new_team.team_id, leadMember)
     return new_team
 
 
-""" adding team members into the team and returns response in team_members_info"""
-@router.post("/teams/{team_id}/members/add",response_model=Team_Members_Info,status_code = 201,description="successfully added")
-def add_team_member(team_id : str,member : Team_Members_Add,db : DatabaseDependence,current_user :CurrentActiveUserDependence):
+@router.post(
+    "/teams/{teamSlug}/members/add",
+    response_model=TeamMembersInfo,
+    status_code = 201,
+    description="successfully added")
+def add_team_member(
+    db : DatabaseDependence,
+    team: TeamDependence,
+    member : Annotated[TeamMembersAdd, Body()],
+    current_user : TeamLeadDependence
+    ):
+    """Endpoint to add member to team
 
-    # TESTS
-    """  test1 checks if current user is lead of the given team_id otherwise give access not granted """
-    test1 = db.get(TeamDb,team_id)
-    if test1 is None:
-        raise HTTPException(status_code = 404,detail ="Team does not exist")
-    test1 = test1.team_lead_id
-    if(test1 != current_user.user_id):
-        raise HTTPException(status_code= 403,detail = "access denied")
-    
-    """ test3 checks if user_id exists"""
-    test3 = db.query(UserDb).filter(member.user_id == UserDb.user_id).first()
-    if test3 is None:
-        raise HTTPException(status_code = 404,detail = "User does not exist")
+    Args:
+        db : Database dependence
+        team : TeamInfo model injected from team slug
+        member : Details of user to add
+        current_user : User who sent the request and is also verified to be team lead
 
-    """ test4 checks if user_id is already present in that team"""
-    test4 = db.query(Team_MembersDb).filter(Team_MembersDb.team_id == team_id,Team_MembersDb.user_id == member.user_id).first()
-    if test4 is not None:
-        raise HTTPException(status_code= 409,detail = "User already exists in the team")
-    
+    Returns:
+        TeamMemberInfo model of added member if they were added successfully
 
+    Raises:
+        HTTPException HTTP_422_UNPROCESSABLE_CONTENT : If member role is set to TeamRole.DEFAULT
+        HTTPException HTTP_404_NOT_FOUND : If member to be added not found
+        HTTPException HTTP_409_CONFLICT : If member already exists
+        HTTPException HTTP_409_CONFLICT : If database constraint was violated
+    """
 
-    """ all checks done now to add the team_member into the database we call a function """
+    # Ensure the team role is valid
+    if member.role==TeamRole.DEFAULT:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid Team Role"
+        )
 
-    new_member = addMember(db, team_id, member)
-    
-    return new_member
+    # Ensure the member added actually exists
+    member = getUserById(db, member.user_id)
+    if not member:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Member to be added not found"
+        )
+
+    # Check if member is already part of the team
+    existRole = getTeamRole(db, team.team_id, member.user_id)
+    if not existRole:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Team Member already exists"
+        )
+
+    try:
+        member = addMemberDb(db, team.team_id, member)
+    except IntegrityError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Member already exists or a database constraint was violated"
+        )
+
+    return member
 
 ##################################
 # Get
 ##################################
 
-""" gets back information using team_id """
-@router.get("/teams/{team_id}",response_model=Team_Info,status_code= 200,description="found the team")
-def get_team(team_id : str,db : DatabaseDependence):
-    team = getTeamById(db,team_id)
-    if team is None:
+@router.get("/teams/{teamSlug}",response_model=TeamInfo,status_code= 200)
+def get_team(
+    team : TeamDependence
+):
+    """Endpoint to get team details from team slug
+
+    Args:
+        team: Injected TeamInfo from teamSlug in path
+
+    Returns:
+        TeamInfo model of team with teamSlug
+    """
+    return team
+
+@router.get("/teams/{teamSlug}/members",response_model = list[TeamMembersInfo],status_code= 200,description ="Success")
+def get_team_members(
+    team : TeamDependence,
+    db : DatabaseDependence,
+    role : Annotated[TeamRole|None, Query()] = None,
+
+):
+    """Endpoint to get all team members of a team
+    If role is mentioned and not DEFAULT then members are filtered based on that
+
+    Args:
+        team : Injected TeamInfo from teamSlug in path
+        db : Injected Database
+
+    Returns:
+        list[TeamMembersInfo] if the team and members exists
+    """
+    if role == TeamRole.DEFAULT:
         raise HTTPException(
-        status_code=404,
-        detail="Team does not exist"
-    )
-    teamPy = Team_Info.model_validate(team)
-    return teamPy
-
-
-""" gets back information about team_members using team_id"""
-@router.get("/teams/{team_id}/members",response_model = list[Team_Members_Info],status_code= 200,description = "Success")
-def get_team_members(team_id : str,db : DatabaseDependence):
-    test = getTeamById(db,team_id)
-    if test is None:
-        raise HTTPException(status_code = 404,detail = "team does not exist")
-    team_members = db.query(Team_MembersDb).filter(Team_MembersDb.team_id == team_id).all()
-    return team_members
-
-
-""" gets backs information about user using team_id and user_id"""
-@router.get("/teams/{team_id}/members/{user_id}",status_code= 200,response_model = Team_Members_Info,description= "Success")
-def get_team_user_info(team_id : str,user_id : str,db : DatabaseDependence):
-
-    member_info = db.query(Team_MembersDb).filter(Team_MembersDb.team_id == team_id,Team_MembersDb.user_id == user_id).first()
-    if member_info is None:
-        raise HTTPException(
-            status_code=404,
-            detail="User is not a member of this team"
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid TeamRole"
         )
-    return member_info
+
+    return getTeamMembersDb(db, team.team_id, role)
+
+@router.get("/teams/{teamSlug}/members/{username}",status_code= 200,response_model = TeamMembersInfo)
+def get_team_user_info(
+    team : TeamDependence,
+    username : Annotated[str, Path()],
+    db : DatabaseDependence):
+    """Endpoint to return member details of given team and username
+    Checks if the user with username exists
+    and returns their member details if they are part of the team
+
+    Args:
+        team: TeamInfo model of team injected using teamSlug
+        username: username of member in the team
+        db:  Injected Database
+
+    Returns:
+        TeamMembersInfo model of member details in database
+
+    Raises:
+        HTTPException HTTP_404_NOT_FOUND : If user with username is not found
+        HTTPException HTTP_404_NOT_FOUND : If details of member is not found
+    """
+
+    # Check if user with username exists
+    browseUser = getUserByName(db, username)
+    if not browseUser and not browseUser.disabled:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User with username does not exist"
+        )
+
+    #Check if user is part of the team and return their details if they are
+    memberInfo = getTeamMemberDb(db, team.team_id, browseUser.user_id)
+    if not memberInfo:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Member details not found"
+        )
+
+    return memberInfo
+
+
 
 ##################################
 # Patch
 ##################################
 
-""" to change partial information related to team """
-@router.patch("/teams/{team_id}",status_code=200,response_model=Team_Info,description="Success")
-def patchTeam(db: DatabaseDependence, team_id: str, team: Team_Update, currentUser:CurrentActiveUserDependence):
-    """Updates team information for members of the team."""
+@router.patch("/teams/{teamSlug}",status_code=200,response_model=TeamInfo,description="Success")
+def patchTeam(
+    db: DatabaseDependence,
+    team : TeamDependence,
+    teamUpdate: Annotated[TeamUpdate, Body()],
+    user:TeamAccessDependence
+    ):
+    """Endpoint to update team details
 
-    existingTeam = db.get(TeamDb, team_id)
-    if existingTeam is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Team was not found"
-        )
+    Args:
+        db: Injected Database
+        team: Injected team details from teamSlug
+        teamUpdate: team details to be updated
+        user : User who sent the request, checks if they have access to modify the team
 
-    if getTeamRole(db, team_id, currentUser.user_id) is None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access denied"
-        )
+    Returns:
+        TeamInfo model of updated team data
 
-    updateValues = team.model_dump(exclude_unset=True)
+    Raises:
+        HTTPException HTTP_409_CONFLICT : If a database constraint is violated
+    """
 
     try:
-        stmt = (
-            update(TeamDb)
-            .where(TeamDb.team_id == team_id)
-            .values(**updateValues)
-            .returning(TeamDb)
-        )
-
-        updatedTeam = db.scalar(stmt)
-
-        db.commit()
-        return updatedTeam
+        return patchTeamDb(db, team.team_id, teamUpdate)
 
     except IntegrityError:
-        db.rollback()
         raise HTTPException(
-            status_code=409,
+            status_code=status.HTTP_409_CONFLICT,
             detail="Team update violates a database constraint"
         )
 
-""" to change team_member related info """
-@router.patch("/teams/{team_id}/members/{user_id}",status_code=200,response_model=Team_Members_Info,description="Success")
-def patchTeamMember(db: DatabaseDependence,team_id: str,user_id: str,member: Team_Member_Update,current_user:CurrentActiveUserDependence):
-    """Updates the role of a team member."""
-    
-    """ Checks if he has access"""
-    team = db.query(TeamDb).filter(TeamDb.team_id == team_id).first()
-    updateValues = member.model_dump(exclude_unset=True)
-    if team.team_lead_id != current_user.user_id:
+@router.patch("/teams/{teamSlug}/members/{username}",status_code=204)
+def patchTeamMember(
+    db: DatabaseDependence,
+    team:TeamDependence,
+    username: Annotated[str, Path()],
+    currentLead:TeamLeadDependence,
+    update: Annotated[TeamMemberUpdate, Body()]):
+    """Update team member info which is role of the member
+    The user who sent the request must be team lead
+    If updating lead it automatically updates in both databases
+    Notes:
+        To modify lead role they must assign new lead which makes them a contributor
+        then new lead should subsequently modify old lead role from contributor to anything else.\n
+        To delete a member set their role as default which will result in them being deleted.
+
+    Args:
+        db:Injected Database
+        team: Injected TeamInfo from teamSlug in Path
+        username: username of user whose details is supposed to be changed
+        currentLead: User who sent request and has to be Team Lead
+        update : details that has to be updated which is role
+
+    Raises:
+        HTTPException HTTP_404_NOT_FOUND : If user with username does not exist
+        HTTPException HTTP_404_NOT_FOUND : If user with username is not part of team
+        HTTPException HTTP_403_FORBIDDEN : If lead modifies his role without assigning a new lead
+    """
+    member = getUserByName(db, username)
+    # Make sure member exists
+    if not member and not member.disabled:
         raise HTTPException(
-            status_code=403,
-            detail="Access denied"
-        )
-    try:
-        stmt = (
-            update(Team_MembersDb)
-            .where(
-                Team_MembersDb.team_id == team_id,
-                Team_MembersDb.user_id == user_id
-            )
-            .values(**updateValues)
-            .returning(Team_MembersDb)
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User with username not found"
         )
 
-        updatedMember = db.scalar(stmt)
-
-        if updatedMember is None:
-            db.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Team Member was not found"
-            )
-
-        db.commit()
-        return updatedMember
-
-    except IntegrityError:
-        db.rollback()
+    #Make sure they actually are member
+    role = getTeamRole(db, team.team_id, member.user_id)
+    if not role:
         raise HTTPException(
-            status_code=409,
-            detail="Member update violates a database constraint"
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User with username not part of team"
         )
+    # The lead cannot change his role without assigning a new lead
+    if member.user_id == currentLead.user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Lead cannot modify their role without changing the lead"
+        )
+
+    # Check team lead change
+    # Make sure the lead is changing to someone else not themselves
+    if update.role==TeamRole.LEAD:
+        patchTeamMemberDb(db, team.team_id, member.user_id, update)
+        updateTeamLead(db, team.team_id, member.user_id)
+        # make current lead to be contributor
+        patchTeamMemberDb(db, team.team_id,
+            currentLead.user_id, TeamMemberUpdate(role=TeamRole.CONTRIBUTOR))
+        return
+
+    # If it is setting role to default then delete the member
+    if update.role==TeamRole.DEFAULT:
+        deleteTeamMemberDb(db, team.team_id, member.user_id)
+        return
+
+    patchTeamMemberDb(db, team.team_id, member.user_id, update)
+
 
 ##################################
 # Delete
 ##################################
 
 """ deleting team using team_id """
-@router.delete("/teams/{team_id}",status_code= 200,description="Success")
-def delete_team(team_id : str,db : DatabaseDependence,current_user:CurrentActiveUserDependence):
-    team = db.query(TeamDb).filter(TeamDb.team_id == team_id).first()
-    
-    """ Checks if team exists """
-    if team is None:
-        raise HTTPException(status_code= 404,detail= " Team with given team_id is not present")
-    if team.team_lead_id != current_user.user_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Access denied"
-        )
-    """ Otherwise delete it"""
-    db.delete(team)
-    db.commit()
-    return
+@router.delete("/teams/{teamSlug}",status_code= 204,description="Success")
+def delete_team(
+    db : DatabaseDependence,
+    team : TeamDependence,
+    leadUser:TeamLeadDependence):
+    """Endpoint to delete a team
 
-"""deleting a team_member using team_id and user_id """
-@router.delete("/teams/{team_id}/members/{user_id}",status_code= 200,description="Success")
-def delete_team_member(team_id : str,user_id : str,db : DatabaseDependence,current_user : CurrentActiveUserDependence):
-    """ checks if user exist in the team"""
-    member = db.query(Team_MembersDb).filter(Team_MembersDb.team_id == team_id,Team_MembersDb.user_id == user_id).first()
-    team = db.query(TeamDb).filter(TeamDb.team_id == team_id).first()
-    if team is None:
-        raise HTTPException(status_code=404, detail="Team does not exist")
-    if member is None :
-        raise HTTPException(status_code = 404,detail="User with the id is not present in the team")
-    if team.team_lead_id != current_user.user_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Access denied"
-        )
-    db.delete(member)
-    db.commit()
-    return
+    Args:
+        db: Injected Database
+        team: Team to be deleted injected from teamSlug
+        leadUser: User who sent the request and has to be team lead
+    """
 
+    deleteTeamDb(db, team.team_id)

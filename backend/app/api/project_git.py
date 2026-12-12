@@ -1,18 +1,18 @@
-from fastapi import APIRouter, Response, HTTPException, Path, status, Query
 from typing import Annotated
+
+from fastapi import APIRouter, Response, Path, Query
 
 from app.api.dependencies import (
     ProjectDependence,
-    RepositoryDependence
-)
-from app.git_services.git_service import (
-    getFileBlob,
-    getBranches
+    RepositoryDependence,
 )
 from app.datamodels.git_models import (
     GitBranch
 )
-
+from app.git_services.git_service import (
+    getFileBlob,
+    getBranches,
+)
 
 router = APIRouter(prefix="/projects/{projectSlug}", tags=["projects_git"])
 

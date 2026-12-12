@@ -5,19 +5,17 @@ createProject, getProject, deleteProject, patchProject, projectTree.
 
 import re
 import shutil
-from typing import Annotated
-from fastapi import APIRouter, HTTPException, Path, status, Query, Body
+
+from fastapi import APIRouter, HTTPException, Path, status, Body
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.sql.functions import current_user
 
 from app.api.dependencies import (
-    CurrentActiveUserDependence, 
-    DatabaseDependence, 
+    CurrentActiveUserDependence,
+    DatabaseDependence,
     UserProjectAccessDependence,
     ProjectDependence,
     repoPath,
-)
-from app.git_services.git_service import (
-    initRepo
 )
 from app.database.database import (
     createProject,
@@ -27,6 +25,10 @@ from app.database.database import (
 )
 from app.datamodels.project import *
 from app.datamodels.team import TeamRole
+from app.git_services.git_service import (
+    initRepo
+)
+
 # from app.services.git_service import get_tree_entries, init_bare_repo
 
 
@@ -59,12 +61,24 @@ def makeSlug(name: str) -> str:
 @router.post(
     "/createProject", response_model=ProjectRead, status_code=status.HTTP_201_CREATED
 )
-def createProjectEndpoint(payload: Annotated[ProjectCreate, Body()], db: DatabaseDependence, user: CurrentActiveUserDependence):
+def createProjectEndpoint(payload: Annotated[ProjectCreate, Body()], db: DatabaseDependence, currentUser: CurrentActiveUserDependence):
     """Create a project row and its bare git repo."""
+
     if getProjectBySlug(db, payload.slug) is not None:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "A project with this slug already exists"
         )
+
+    # Check if owner_user_id is defined then has to be current user
+    if payload.owner_user_id and payload.owner_user_id!=currentUser.user_id:
+        raise HTTPException(
+            status_code= status.HTTP_403_FORBIDDEN,
+            detail="User cannot create project for a different user"
+        )
+    # Check if owner_team_id is defined then the user has to be part of the team
+    if payload.owner_team_id and p
+
+
 
     path = repoPath(payload.slug)
     try:
