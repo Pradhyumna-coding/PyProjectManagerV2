@@ -6,7 +6,7 @@ from datetime import datetime
 from ...datamodels.team import TeamRole
 
 class Team(Base):
-    """ teams table schema for sql lite """
+    """ teams table schema for SQL lite """
 
     __tablename__ = "teams"
 

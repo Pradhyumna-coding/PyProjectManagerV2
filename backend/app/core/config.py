@@ -1,13 +1,14 @@
-from pydantic import AwareDatetime
-from datetime import datetime, timezone
 import os
-from dotenv import load_dotenv
+from datetime import datetime, timezone
 from pathlib import Path
+
+from dotenv import load_dotenv
+
 
 def ensure_utc(dt: datetime) -> datetime:
     """Makes sure all datetime used is in UTC timezone
     
-    Attributes:
+    Args:
         dt : Datetime object
 
     Returns: 
@@ -20,9 +21,9 @@ def ensure_utc(dt: datetime) -> datetime:
 load_dotenv() # Load the variables from .env file
 
 SECRET_KEY = os.getenv("SECRET_KEY")
-"""Secret Key for hasing password loaded from .env file"""
+"""Secret Key for hashing password loaded from .env file"""
 HASHING_ALGORITHM = "HS256"
-"""Hasing Algorithm for password hasing"""
+"""Hashing Algorithm for password hashing"""
 ACCESS_TOKEN_EXPIRE_TIME = 30
 """Time for which the access token remains active"""
 

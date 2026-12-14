@@ -1,19 +1,18 @@
-import jwt
-from jwt.exceptions import InvalidTokenError
-from pwdlib import PasswordHash
-from datetime import timedelta, datetime, timezone
-from pydantic import BaseModel
 import uuid
+from datetime import timedelta, datetime, timezone
 
-from .config import SECRET_KEY, HASHING_ALGORITHM
+import jwt
+from pwdlib import PasswordHash
+from pydantic import BaseModel
 
+from app.core.config import SECRET_KEY, HASHING_ALGORITHM
 
 password_hash = PasswordHash.recommended()
 
 def verifyPassword(plainPassword, hashedPassword):
-    """Verifies that given password is same as the given hasedPassword
+    """Verifies that given password is same as the given hashedPassword
     
-    Attributes:
+    Args:
         plainPassword : Unhashed Password from the user
         hashedPassword : Hashed password stored in the database
         
@@ -25,7 +24,7 @@ def verifyPassword(plainPassword, hashedPassword):
 def hashPassword(plainPassword):
     """Hashes given palin password
     
-    Attributes:
+    Args:
         plainPassword : Unhashed Password
         
     Returns:
@@ -47,7 +46,7 @@ def createAccessToken(
     ):
     """Creates JWT access token for stateless access
 
-    Attributes:
+    Args:
         data: The data to be encoded in the token along with expiration time
         expires_delta : Time after which token expires
 
@@ -61,7 +60,7 @@ def createAccessToken(
 def decodeAccessToken(token):
     """Decodes given JWT token
     
-    Attributes:
+    Args:
         token : token in the header
     
     Returns:

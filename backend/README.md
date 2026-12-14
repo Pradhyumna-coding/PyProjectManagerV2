@@ -67,7 +67,7 @@ Open http://127.0.0.1:8000/docs
 - `app/database/` - SQLAlchemy database helpers (`database.py`), ORM models (`dataschemas/`), and Alembic migrations (`dataschemas/migrations/`)
 - `app/datamodels/` - Pydantic request/response schemas (`user.py`, `team.py`, `project.py`, `tasks.py`, `git_models.py`)
 - `app/git_services/git_service.py` - Bare Git repository initialization, branch listing, and file blob reading via `pygit2`
-- `alembic.ini`, `pyproject.toml`, `requirements.txt`, `uv.lock`, `Planning.md`
+- `alembic.ini`, `pyproject.toml`, `uv.lock`, `Planning.md`
 
 ## Folder Structure
 ```text

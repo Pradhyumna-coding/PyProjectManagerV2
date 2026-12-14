@@ -1,17 +1,15 @@
-from typing import Annotated
-from fastapi import APIRouter, Depends, HTTPException, status, Body
-from fastapi.security import OAuth2PasswordRequestForm
-from datetime import timedelta
 import json
+from datetime import timedelta
+
+from fastapi import APIRouter, Body
+from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.exc import IntegrityError
 
-from ..datamodels.user import User, UserSignUp
-from ..database.database import getUserByName, createUser
-from ..core.security import createAccessToken, Token
-from ..core.config import ACCESS_TOKEN_EXPIRE_TIME, BASE_USERS_FOLDER
-from .dependencies import *
-
-
+from app.datamodels.user import UserSignUp
+from app.api.dependencies import *
+from app.core.config import ACCESS_TOKEN_EXPIRE_TIME, BASE_USERS_FOLDER
+from app.core.security import createAccessToken, Token
+from app.database.database import createUser
 
 router = APIRouter(tags=['auth'])
         
@@ -23,7 +21,7 @@ def getAccessToken(
     ):
     """Creates a login token for the user 
     
-    Attributes:
+    Args:
         formData : Dependency Injection of the Form data passed over header
         db: Injected database
 
@@ -54,7 +52,7 @@ def signUp(user:Annotated[UserSignUp, Body()],
            db:DatabaseDependence):
     """Signs Up the user
     
-    Attributes:
+    Args:
         user: All details of the user including username and password
         db : Injected Database
 
@@ -62,7 +60,7 @@ def signUp(user:Annotated[UserSignUp, Body()],
         Login token for the user. This makes sure the user need not login again after signing up
     """
 
-    #TODO : Accept username and password seperately using OAuth2PasswordRequestForm
+    #TODO : Accept username and password separately using OAuth2PasswordRequestForm
 
     
     # Make sure the user does not exist using username as usedId will be newly created

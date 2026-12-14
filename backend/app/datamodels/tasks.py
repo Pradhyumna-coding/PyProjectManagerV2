@@ -2,8 +2,8 @@ from pydantic import BaseModel, Field, AwareDatetime, BeforeValidator, ConfigDic
 from typing import Annotated
 from enum import Enum
 
-from ..core.config import ensure_utc
-from ..core.security import createUUID
+from app.core.config import ensure_utc
+from app.core.security import createUUID
 
 class TaskStatus(str,Enum):
     COMPLETED="completed"
@@ -15,6 +15,7 @@ class TaskPriority(str,Enum):
     LOW="low"
 
 class TaskCreate(BaseModel):
+    """Model to create a Task"""
     model_config = ConfigDict(from_attributes=True)
 
     task_id:Annotated[str,Field(default_factory=createUUID)]
@@ -26,6 +27,7 @@ class TaskCreate(BaseModel):
     status : Annotated[TaskStatus, Field()]
 
 class Task(BaseModel):
+    """Model to represent a Task in database"""
     model_config = ConfigDict(from_attributes=True)
 
     task_id:Annotated[str,Field(min_length=1,max_length=100)]
@@ -40,6 +42,7 @@ class Task(BaseModel):
     status : Annotated[TaskStatus, Field()]
 
 class TaskModify(BaseModel):
+    """Model used for modifying a task in database"""
     model_config = ConfigDict(from_attributes=True)
 
     title:Annotated[str|None,Field(min_length=1,max_length=100)] = None

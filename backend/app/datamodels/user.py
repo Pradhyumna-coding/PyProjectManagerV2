@@ -1,8 +1,8 @@
 from pydantic import BaseModel, Field, AwareDatetime, BeforeValidator, ConfigDict
 from typing import Annotated
 
-from ..core.config import ensure_utc
-from ..core.security import createUUID
+from app.core.config import ensure_utc
+from app.core.security import createUUID
 
 
 class User(BaseModel):
