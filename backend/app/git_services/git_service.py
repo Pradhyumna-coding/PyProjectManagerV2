@@ -13,6 +13,14 @@ MAX_FILE_SIZE = 1 * 1024 * 1024  # 1 MB file limit while returning file blob
 
 @contextmanager
 def getRepo(path:Path):
+    """Function to get bare repo from path.\n
+    This is a context manager function so use `with` keyword so that it is closed as required
+
+    Args:
+        path: Path in server where the git repo is placed
+
+    Yields:
+        Repository model of repo at given path"""
     repo = Repository(str(path))
     try:
         yield repo
@@ -48,11 +56,30 @@ def getBranches(repo:Repository):
     return [GitBranch(branch_name=branch) for branch in list(repo.branches)]
 
 def getFileBlob(
-    repo:Repository, 
-    internalPath:Path, 
+    repo:Repository,
+    internalTreePath:str,
     branch : str,
     commitSha : str|None = None
     ):
+    f"""Get file contents of file at given internal path in repo
+    
+    Args:
+        repo: Repository of project
+        internalTreePath: Internal path in tree
+        branch: Branch on which we need to search
+        commitSha: SHA Commit of commit on which we search ahs to be done, can be None in which case HEAD is taken
+
+    Returns:
+        str containing the file contents
+        
+    Raises:
+        HTTPException HTTP_404_NOT_FOUND1: If repo is empty
+        HTTPException HTTP_404_NOT_FOUND2: If given branch or commit could not be found
+        HTTPException HTTP_404_NOT_FOUND2: If given path is not found on tree        
+        HTTPException HTTP_400_BAD_REQUEST: If given path points to a folder instead of a file
+        HTTPException HTTP_413_CONTENT_TOO_LARGE: If given file is larger than {MAX_FILE_SIZE // (1024 * 1024)} MB
+        HTTPException HTTP_415_UNSUPPORTED_MEDIA_TYPE: If given file is non-textual
+    """
     if repo.is_empty:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -72,7 +99,7 @@ def getFileBlob(
 
     root_tree = commit.tree
     try:
-        entry = root_tree[str(internalPath).strip("/")]
+        entry = root_tree[internalTreePath.strip("/")]
     except:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -93,7 +120,7 @@ def getFileBlob(
         )
     if blob.is_binary:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
             detail="File is non textual"
         )
 
