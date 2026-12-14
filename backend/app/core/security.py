@@ -13,7 +13,7 @@ password_hash = PasswordHash.recommended()
 def verifyPassword(plainPassword, hashedPassword):
     """Verifies that given password is same as the given hasedPassword
     
-    Attributes:
+    Args:
         plainPassword : Unhashed Password from the user
         hashedPassword : Hashed password stored in the database
         
@@ -25,7 +25,7 @@ def verifyPassword(plainPassword, hashedPassword):
 def hashPassword(plainPassword):
     """Hashes given palin password
     
-    Attributes:
+    Args:
         plainPassword : Unhashed Password
         
     Returns:
@@ -47,7 +47,7 @@ def createAccessToken(
     ):
     """Creates JWT access token for stateless access
 
-    Attributes:
+    Args:
         data: The data to be encoded in the token along with expiration time
         expires_delta : Time after which token expires
 
@@ -61,7 +61,7 @@ def createAccessToken(
 def decodeAccessToken(token):
     """Decodes given JWT token
     
-    Attributes:
+    Args:
         token : token in the header
     
     Returns:

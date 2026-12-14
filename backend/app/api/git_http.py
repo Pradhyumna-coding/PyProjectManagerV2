@@ -20,7 +20,7 @@ async def verifyGitAccess(
     However, for pushing to public projects we verify the user from git request header.\n
     For Private projects, we need the user to be logged in, and we verify he has access and can modify the project.
     
-    Attributes:
+    Args:
         db : Database session to get user details if required from database
         service : The type of git service git-receive-pack or git-upload-pack to check if its pull or push
         project : The project details to determine if its public or private and get its members
@@ -70,7 +70,7 @@ def formatResponse(stdout:bytes):
     """Parse the raw response sent by git-http.\n
     Parses the response, creates the header dictionary and returns it along with the content
     
-    Attributes:
+    Args:
         stdout: Raw output from git-http
 
     Returns:
@@ -98,7 +98,7 @@ async def gitInfo(
     db:DatabaseDependence):
     """Endpoint to manage git info requests
     
-    Attributes:
+    Args:
         request : The raw request sent by git
         service : The type of query, used to determine if for push or pull
         project : Injected Project details determined from project slug
@@ -146,7 +146,7 @@ async def gitUploadPack(
     db:DatabaseDependence):
     """Endpoint to manage git pull and clone requests
     
-    Attributes:
+    Args:
         request : The raw request sent by git
         project : Injected Project details determined from project slug
         db : Injected Database session
@@ -191,7 +191,7 @@ async def gitReceivePack(
     db:DatabaseDependence):
     """Endpoint to manage git push requests
         
-    Attributes:
+    Args:
         request : The raw request sent by git
         project : Injected Project details determined from project slug
         db : Injected Database session

@@ -1,8 +1,8 @@
 from typing import Annotated
 from pydantic import BaseModel, AwareDatetime, StringConstraints, model_validator, Field, BeforeValidator, ConfigDict
 
-from ..core.config import ensure_utc
-from ..core.security import createUUID
+from app.core.config import ensure_utc
+from app.core.security import createUUID
 
 # Trimmed, 1-100 chars, letters/digits/space/dot/dash/underscore only.
 ProjectName = Annotated[
@@ -22,10 +22,10 @@ class ProjectBase(BaseModel):
  
     project_name: ProjectName
     description: Annotated[str, Field(min_length=1, max_length=1000)]
-    is_private: Annotated[bool, Field()] = True
+    is_private: Annotated[bool, Field()]
     owner_user_id: Annotated[str|None, Field()] = None
     owner_team_id: Annotated[str|None, Field()] = None
-    slug : Annotated[str, Field()]
+    slug : Annotated[str, StringConstraints(to_lower=True)]
 
 
     @model_validator(mode="after")
@@ -46,6 +46,7 @@ class ProjectCreate(ProjectBase):
 
     project_id: Annotated[str, Field(default_factory=createUUID)]
     default_branch : Annotated[str, Field(max_length=100)] = "main"
+    is_private : Annotated[bool, Field()] = True
 
 class ProjectUpdate(BaseModel):
     """Request body for PATCH /projects/{projectSlug}. All fields optional.
@@ -56,7 +57,7 @@ class ProjectUpdate(BaseModel):
  
     project_name: ProjectName | None = None
     description: Annotated[str|None, Field(min_length=1, max_length=1000)] = None
-    is_private: Annotated[bool, Field()] = True
+    is_private: Annotated[bool|None, Field()] = None
     owner_user_id: Annotated[str|None, Field()] = None
     owner_team_id: Annotated[str|None, Field()] = None
     default_branch : Annotated[str|None, Field()] = None

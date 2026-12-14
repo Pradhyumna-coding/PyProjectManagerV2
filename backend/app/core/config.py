@@ -7,7 +7,7 @@ from pathlib import Path
 def ensure_utc(dt: datetime) -> datetime:
     """Makes sure all datetime used is in UTC timezone
     
-    Attributes:
+    Args:
         dt : Datetime object
 
     Returns: 

@@ -2,8 +2,8 @@ from pydantic import BaseModel, Field, AwareDatetime, BeforeValidator, ConfigDic
 from typing import Annotated
 from enum import Enum
 
-from ..core.config import ensure_utc
-from ..core.security import createUUID
+from app.core.config import ensure_utc
+from app.core.security import createUUID
 
 class TeamInfo(BaseModel):
     """ Pydantic model for Team Full info """

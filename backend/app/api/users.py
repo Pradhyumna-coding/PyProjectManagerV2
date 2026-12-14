@@ -43,7 +43,7 @@ def getUserId(
     db:DatabaseDependence):
     """Get user by given `user_id`
     
-    Attributes:
+    Args:
         user_id : Path parameter containing the user_id of the user to get
         user : Injected Current User by token
         db : Injected Database Session
@@ -71,7 +71,7 @@ def getUserName(
     db:DatabaseDependence):
     """Get user by given `username`
     
-    Attributes:
+    Args:
         username : Path parameter containing the username of the user to get
         user : Injected Current User by token
         db : Injected Database Session
@@ -105,7 +105,7 @@ def getUsersFilter(
     Filter the users using username, email, fullname
     and get max of n users with n<=10
 
-    Attributes:
+    Args:
         currentUser: Injected Current User by token
         db: Injected Database Session,
         username : Optional query to filter based on username
@@ -134,7 +134,7 @@ def patchUser(
     ):
     """User patches his own details. This cannot be used to modify other users details
     
-    Attributes:
+    Args:
         user_id : Current User's user_id
         currentUser : Injected Current User by token
         db : Injected Database Session
@@ -173,7 +173,7 @@ def deleteUserEndpoint(
     ):
     """Deleting the user by disabling him without removing their detials from database
 
-    Attributes:
+    Args:
         user_id : Current User's user_id
         currentUser : Injected Current User by token
         db : Injected Database Session
@@ -205,7 +205,7 @@ def getFolderStructure(
     """Get the entire folder structure of the given user
     Returns the entire json file containing the folders and links the user has created
 
-    Attributes:
+    Args:
         user_id : user_id of the user whoose Folder structure is required
         currentUser : Injected Current User by token
 
@@ -238,7 +238,7 @@ def putFolderStructure(
     ):
     """Change the entire folder structure of the given user
 
-    Attributes:
+    Args:
         user_id : user_id of the user whoose Folder structure is to be changed
         currentUser : Injected Current User by token
         structure : New structure in Json format

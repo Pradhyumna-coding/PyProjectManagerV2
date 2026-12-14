@@ -29,7 +29,7 @@ def create_team(
     """Endpoint to create a new team by current user
     The current user is added as team lead and automatically updated in members table
 
-    Attributes:
+    Args:
         db : Injected database
         teamDetails : details of new team to create
         current_user : Current user who sent the request

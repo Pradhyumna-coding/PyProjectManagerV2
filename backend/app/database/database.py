@@ -1,6 +1,5 @@
 from datetime import datetime, timezone
 
-from fastapi import HTTPException
 from sqlalchemy import create_engine, select, insert, update
 from sqlalchemy import delete
 from sqlalchemy import event
@@ -43,7 +42,7 @@ SessionLocal = sessionmaker(autoflush=False, autocommit=False, bind=engine)
 
 def getDb():
     """Gives the local database session for any database task
-    Used mostly as a dependency to inject the database for all requrired queries
+    Used mostly as a dependency to inject the database for all required queries
 
     Returns:
         yields local database session 
@@ -62,7 +61,7 @@ def getDb():
 def getUserById(db:Session, user_id:str):
     """Gives Datamodels.user.User from database matching given user id
 
-    Attributes:
+    Args:
         db : Database Session
         user_id: User Id to be searched
     
@@ -81,7 +80,7 @@ def getUserById(db:Session, user_id:str):
 def getUserByName(db:Session, username:str):
     """Gives Datamodels.user.User from database matching given username
 
-    Attributes:
+    Args:
         db : Database Session
         username: Username to be searched
     
@@ -100,7 +99,7 @@ def getUserByName(db:Session, username:str):
 def getUserHashedPassword(db:Session, userId:str):
     """Returns Hashed password of the user stored in database
     
-    Attributes:
+    Args:
         db : Database Session
         userId : User Id of the user whose password needs to be checked
 
@@ -129,7 +128,7 @@ def getUsers(
     ):
     """Returns a list of User models applying given filters
     
-    Attributes:
+    Args:
         db: Database Session,
         username : filter based on username
         email : filter based on email
@@ -159,7 +158,7 @@ def createUser(db:Session, user:UserSignUp):
     
     Checking that user does not exist has ot be done before
 
-    Attributes:
+    Args:
         db : Database Session
         user : UserSignUp model containing all details of the user along with password
 
@@ -177,7 +176,7 @@ def createUser(db:Session, user:UserSignUp):
 
         db.execute(stmt)
         db.commit()
-    except IntegrityError as e:
+    except IntegrityError:
         db.rollback()
         raise
 
@@ -186,7 +185,7 @@ def createUser(db:Session, user:UserSignUp):
 def modifyUser(db:Session, currentUser:UserPydantic, modifiedUser:UserModify):
     """Modify given user details
     
-    Attributes:
+    Args:
         db : Database Session
         currentUser : User model containing user_id on which update happens
         modifiedUser : UserModify containing the fields to update and None if they are not to be modified
@@ -213,9 +212,9 @@ def modifyUser(db:Session, currentUser:UserPydantic, modifiedUser:UserModify):
 def disableUser(db:Session, currentUser:UserPydantic,):
     """Disable given user
     
-    Attributes:
+    Args:
         db : Database Session
-        user : User model containing user_id which has to be disabled
+        currentUser : User model containing user_id which has to be disabled
     """
     stmt = (update(UserDb).where(UserDb.user_id == currentUser.user_id)
                 .values({"disabled":True}).returning(UserDb))
@@ -230,7 +229,7 @@ def disableUser(db:Session, currentUser:UserPydantic,):
 def getTeamRole(db:Session, teamId:str, userId:str):
     """Get the role of the user in given team
 
-    Attributes:
+    Args:
         db : Database Session
         teamId: Id of team
         userId : Id of user
@@ -253,7 +252,7 @@ def getTeamRole(db:Session, teamId:str, userId:str):
 def getTeamById(db:Session,team_id : str):
     """ Get the team by team id
 
-    Attributes:
+    Args:
         db : Database session
         team_id : Team id of team to return
 
@@ -276,7 +275,7 @@ def getTeamById(db:Session,team_id : str):
 def getTeamBySlug(db:Session,teamSlug : str):
     """ Get the team by team slug
 
-    Attributes:
+    Args:
         db : Database session
         teamSlug : Slug of team to return
 
@@ -343,7 +342,7 @@ def createTeamDb(db:Session,team:TeamCreate,current_user):
     """Creates new team in the database
     Adds team lead and creation time and by using current_user
 
-    Attributes : 
+    Args : 
         db : Database Session
         team : Team_Create model containing all details of the team
         current_user : User who sent the request
@@ -380,7 +379,7 @@ def addMemberDb(
     Adds new member with current time as joined_at time.
     If member role is TeamRole.DEFAULT does not add it and returns None
     
-    Attributes:
+    Args:
         db : Database Session
         team_id : team id of team to which member must be added
         member : details to add a team member
@@ -414,7 +413,7 @@ def addMemberDb(
 def patchTeamDb(db : Session,team_id : str,teamUpdate : TeamUpdate):
     """Update team details
 
-    Attributes:
+    Args:
         db : Database session
         teamUpdate : details to change
 
@@ -469,7 +468,7 @@ def patchTeamMemberDb(
     ):
     """Update team member table
 
-    Attributes:
+    Args:
         db: Database Session
         team_id : team_id of team of member who should be updated
         user_id : user_id of member who should be updated
@@ -520,7 +519,7 @@ def deleteTeamMemberDb(db:Session, team_id:str, user_id:str):
 def getProjectBySlug(db:Session, projectSlug:str):
     """Gives Project from database matching given slug
 
-    Attributes:
+    Args:
         db : Database Session
         projectSlug: Unique Project Slug to be searched
     
@@ -539,7 +538,7 @@ def getProjectBySlug(db:Session, projectSlug:str):
 def getProjectById(db:Session, projectId:str):
     """Gives Project from database matching given id
 
-    Attributes:
+    Args:
         db : Database Session
         projectId: Id in the database of the Project to be searched
     
@@ -562,11 +561,9 @@ def createProject(db:Session, project:ProjectCreate):
     Checking that the slug is free is done before, but a clash that happens
     in between is still caught by the unique slug column.
  
-    Attributes:
+    Args:
         db : Database Session
         project : ProjectCreate model with name, description, is_private
-        owner : User model of the logged in user, becomes the owner
-        slug : Unique URL-safe name of the project
  
     Returns:
         ProjectRead model of the created project
@@ -594,32 +591,38 @@ def createProject(db:Session, project:ProjectCreate):
 def modifyProject(db:Session, currentProjectSlug:str, modifiedProject:ProjectUpdate):
     """Modify given project details
  
-    Attributes:
+    Args:
         db : Database Session
-        currentProject : ProjectRead model of the project to update
+        currentProjectSlug : slug of project to be modified
         modifiedProject : ProjectModify containing the fields to update, None if not to be changed
  
     Returns:
         ProjectRead model of the updated project
+
+    Raises:
+        IntegrityError : If details have conflict with existing data
     """
     updateValues = modifiedProject.model_dump(exclude_none=True)
  
     stmt = (update(ProjectDb).where(ProjectDb.slug == currentProjectSlug)
             .values(**updateValues).returning(ProjectDb))
-    updatedProject = db.scalar(stmt)
-    db.commit()
+    try:
+        updatedProject = db.scalar(stmt)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise
  
     return ProjectRead.model_validate(updatedProject)
  
  
 def deleteProjectDb(db:Session, projectSlug:str):
-    """Deletes the project row from the database
- 
+    """Deletes the project row from the database\n
     The git repository on disk has to be removed separately.
  
-    Attributes:
+    Args:
+        projectSlug: Project slug of Project to delete
         db : Database Session
-        project : ProjectRead model of the project to delete
     """
     stmt = delete(ProjectDb).where(ProjectDb.slug == projectSlug)
     db.execute(stmt)

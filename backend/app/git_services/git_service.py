@@ -22,7 +22,7 @@ def getRepo(path:Path):
 def initRepo(path:Path, initialBranch="main"):
     """Initializes a repo at given path with given branch
     
-    Attributes:
+    Args:
         path : server path where the bare repo should be initialized
         initialBranch : branch at which repo should be initialized and HEAD should be set
     
@@ -39,7 +39,7 @@ def initRepo(path:Path, initialBranch="main"):
 def getBranches(repo:Repository):
     """Returns a list of branches in repo
     
-    Attributes:
+    Args:
         repo: Repository of which branches should be returned
         
     Returns:

@@ -17,8 +17,7 @@ from app.database.database import (
     getProjectBySlug,
     getTeamRole,
     getUserHashedPassword,
-    getTeamById,
-    getTeamBySlug
+    getTeamBySlug,
 )
 from app.datamodels.project import ProjectRead
 from app.datamodels.team import TeamRole, TeamInfo
@@ -34,7 +33,7 @@ def authenticateUser(db, username, password):
     """Authenticates user with username and password
     If the user is disabled or does not exist it returns False
     
-    Attributes:
+    Args:
         username : username of the user
         password : password entered by the user
         db : Injected Database
@@ -58,7 +57,7 @@ def getCurrentUser(token:Annotated[str, Depends(oauth2_scheme)],
                    db:DatabaseDependence):
     """Function to get the user who sent the request from JWT token
     
-    Attributes:
+    Args:
         token : Token sent in the request header
         db : Injected Database
 
@@ -112,7 +111,7 @@ def getCurrentActiveUser(user:CurrentUserDependence):
     """Function to get the user who sent the request from JWT token adn making sure he is active
     Uses getCurrentUser but just makes sure user is not disabled
 
-    Attributes:
+    Args:
         user : User injected by getCurrentUser
     
     Returns:
@@ -178,7 +177,8 @@ TeamLeadDependence = Annotated[User, Depends(checkTeamLead)]
 def getProjectDep(db:DatabaseDependence,projectSlug:Annotated[str, Path()]):
     """Function to inject the project from project slug in url path
     
-    Attributes:
+    Args:
+        db: Injected Database Session
         projectSlug : Project slug of project to search for
         
     Returns:
@@ -212,7 +212,8 @@ async def getGitUser(db:DatabaseDependence,request:Request):
     We use FastAPI's HTTPBasic to parse the raw request and give the credentials
 
 
-    Attributes:
+    Args:
+        db: Injected Database Session
         request : The raw request sent to the server
 
     Returns:
@@ -246,7 +247,7 @@ def getUserProjectAccess(db:Session, project:ProjectRead, userId:str):
     If the project is owned by the user returns (True, `TeamRole.LEAD`).
     If the project is owned by a team returns the access and team role of the user.
     
-    Attributes:
+    Args:
         db : Database session
         project : The project of which access has to be accessed
         userId : User id of the user 

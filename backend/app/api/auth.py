@@ -21,7 +21,7 @@ def getAccessToken(
     ):
     """Creates a login token for the user 
     
-    Attributes:
+    Args:
         formData : Dependency Injection of the Form data passed over header
         db: Injected database
 
@@ -52,7 +52,7 @@ def signUp(user:Annotated[UserSignUp, Body()],
            db:DatabaseDependence):
     """Signs Up the user
     
-    Attributes:
+    Args:
         user: All details of the user including username and password
         db : Injected Database
 
