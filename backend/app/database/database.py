@@ -414,6 +414,7 @@ def patchTeamDb(db : Session,team_id : str,teamUpdate : TeamUpdate):
     """Update team details
 
     Args:
+        team_id: Team id of team to be modified
         db : Database session
         teamUpdate : details to change
 
@@ -636,11 +637,17 @@ def deleteProjectDb(db:Session, projectSlug:str):
 ##################################
 
 
-def getTaskById(db: Session, task_id: str, project_id:str|None = None):
-    stmt = select(TaskDb).where(TaskDb.task_id == task_id)
+def getTaskById(db: Session, task_id: str):
+    """Get given task by id
 
-    if project_id:
-        stmt = stmt.where(TaskDb.project_id == project_id)
+    Args:
+        db: Database session
+        task_id: task id of task to get
+
+    Returns:
+        Task model of required task, None if it does not exist
+    """
+    stmt = select(TaskDb).where(TaskDb.task_id == task_id)
 
     task = db.scalar(stmt)
     return TaskPydantic.model_validate(task) if task is not None else None
@@ -653,6 +660,18 @@ def getTasks(
     status: TaskStatus | None = None,
     priority: TaskPriority | None = None,
 ):
+    """Get list of tasks with filters
+
+    Args:
+        db: Database session
+        project_id: Filter based on project whose tasks are to be returned
+        assigned_to: Filter based on used assigned to
+        status: Filter based on task status
+        priority: Filter based on task priority
+
+    Returns:
+        list[Task] model with all tasks applying filters
+    """
     stmt = select(TaskDb)
 
     if project_id is not None:
@@ -671,6 +690,20 @@ def getTasks(
 
 
 def createTask(db: Session, task: TaskCreate, created_by: str):
+    """Create task in database
+
+    Args:
+        db: Database session
+        task: details of task to create
+        created_by: user who created task
+
+    Returns:
+        Task model of created task
+
+    Raises:
+        IntegrityError: If database conflict occurs
+    """
+
     values = task.model_dump()
     now = datetime.now(timezone.utc)
     values.update({
@@ -689,19 +722,29 @@ def createTask(db: Session, task: TaskCreate, created_by: str):
     return TaskPydantic.model_validate(task)
 
 
-def modifyTask(db: Session, task_id: str, project_id: str, modifiedTask: TaskModify):
-    values = modifiedTask.model_dump(exclude_none=True)
-    if not values:
-        return getTaskById(db, task_id, project_id)
+#check modify of others where it does not exist
+def modifyTask(db: Session, task_id: str, modifiedTask: TaskModify):
+    """Modify a task in database
 
-    values["updated_at"] = datetime.now(timezone.utc)
+    Args:
+        db: Database session
+        task_id: Task id of task to modify
+        modifiedTask: New details to apply to task
+
+    Returns:
+        Task model of modified task
+
+    Raises:
+        IntegrityError: If database conflict occurs
+    """
+
+    values = modifiedTask.model_dump(exclude_none=True)
 
     try:
         task = db.scalar(
             update(TaskDb)
             .where(
                 TaskDb.task_id == task_id,
-                TaskDb.project_id == project_id,
             )
             .values(**values)
             .returning(TaskDb)
@@ -714,17 +757,20 @@ def modifyTask(db: Session, task_id: str, project_id: str, modifiedTask: TaskMod
     return TaskPydantic.model_validate(task) if task is not None else None
 
 
-def deleteTask(db: Session, task_id: str, project_id: str):
+def deleteTask(db: Session, task_id: str):
+    """Delete a task from database
+
+    Args:
+        db: Database Session
+        task_id: Task id of task to delete
+    """
+
     stmt = (
         delete(TaskDb)
         .where(
             TaskDb.task_id == task_id,
-            TaskDb.project_id == project_id,
         )
-        .returning(TaskDb.task_id)
     )
-    deleted_id = db.scalar(stmt)
+    db.scalar(stmt)
     db.commit()
-
-    return bool(deleted_id)
 
