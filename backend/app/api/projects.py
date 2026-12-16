@@ -1,8 +1,9 @@
 import re
 import shutil
 
-from fastapi import APIRouter, HTTPException, Path, status, Body
+from fastapi import APIRouter, HTTPException, status, Body, Path, Query
 from sqlalchemy.exc import IntegrityError
+from typing_extensions import Literal
 
 from app.api.dependencies import (
     CurrentActiveUserDependence,
@@ -16,7 +17,11 @@ from app.database.database import (
     deleteProjectDb,
     getProjectBySlug,
     modifyProject,
-    getTeamRole
+    getTeamRole,
+    getTeamBySlug,
+    getProjectIds,
+    getProjectById,
+    getTeamIdsUser,
 )
 from app.datamodels.project import *
 from app.datamodels.team import TeamRole
@@ -54,6 +59,7 @@ def makeSlug(name: str) -> str:
     return slug
 
 
+# Create
 @router.post(
     "/createProject", response_model=ProjectRead, status_code=status.HTTP_201_CREATED
 )
@@ -76,7 +82,6 @@ def createProjectEndpoint(
         HTTPException HTTP_403_FORBIDDEN : If the user tries to create project for someone else
         HTTPException HTTP_403_FORBIDDEN : If the user tries to create a project for which he does not have access to
         HTTPException HTTP_500_INTERNAL_SERVER_ERROR : If the git bare repo could not be created
-        HTTPException HTTP_409_CONFLICT : If the project sluf is createproject since that url is reserved for creating project
         HTTPException HTTP_409_CONFLICT : if the details of the project is non-unique and conflicts with some other
     """
 
@@ -97,13 +102,6 @@ def createProjectEndpoint(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Current user cannot create project for team"
-        )
-
-    # Project slug same name as createProject cannot be accessed so ensure it is not added
-    if payload.slug == "createproject":
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Project with slug createproject cannot be created"
         )
 
     path = repoPath(payload.slug)
@@ -130,6 +128,7 @@ def createProjectEndpoint(
         )
 
 
+# Get
 @router.get("/{projectSlug}", response_model=ProjectRead)
 def getProject(
     project:ProjectDependence,
@@ -138,7 +137,93 @@ def getProject(
     #TODO: Make this more general for query to get projects of a team or a user
     return project
 
+@router.get("/", response_model=list[ProjectRead],
+    status_code=200)
+def getProjects(
+    db:DatabaseDependence,
+    currentUser : CurrentActiveUserDependence,
+    private : Annotated[bool|None, Query] = None,
+    role: Annotated[TeamRole|None, Query] = None,
+    ownerType: Annotated[Literal["own", "team"]|None, Query(alias="owner-type")] = None,
+    teamSlug: Annotated[str|None, Query(alias="team")] = None,
+    limit: Annotated[int, Query()] = 10
+):
+    """Endpoint to get all projects of logged-in user
+    Filter based on if project is private,
+    role of user in it and the ownership type of project
+    or get projects of a team user belongs to
 
+    Args:
+        limit: Number of Projects to return, default is set to 10
+        db: Injected Database
+        teamSlug: Filter based on a single team user belongs to
+        currentUser: Injected logged-in user
+        private: Filter if project is private or public
+        role: Filter based on Role of user in a team if the project belongs to user
+        ownerType: Filter based on ownership type such as owned by the user or team to which he belongs
+
+    Returns:
+        list[ProjectRead] model of projects applying given filters
+
+    Raises:
+        HTTPException HTTP_422_UNPROCESSABLE_CONTENT : if team role is DEFAULT
+        HTTPException HTTP_403_FORBIDDEN : If user tries to access a teams project that he is not part of
+        HTTPException HTTP_404_NOT_FOUND : if team with given teamSlug does not exist
+    """
+
+    if role == TeamRole.DEFAULT:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid Team Role"
+        )
+
+    if teamSlug:
+        # Verify user is part of team and that it exists
+        team = getTeamBySlug(db, teamSlug)
+        if not team:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Team with given slug not found"
+            )
+        role = getTeamRole(db, team.team_id, currentUser.user_id)
+        if not role:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="User does not have access to team"
+            )
+
+        projectIds = getProjectIds(db, limit, teamId=team.team_id, private=private)
+
+        return [getProjectById(db, projectId) for projectId in projectIds]
+
+    projectIds = []
+
+    if (not ownerType) or (ownerType=="own"):
+        projectIds = getProjectIds(
+            db, limit, userId=currentUser.user_id,
+            private=private
+        )
+    if (not ownerType) or (ownerType=="team"):
+        teamIds = getTeamIdsUser(
+            db, userId=currentUser.user_id,limit=limit, role=role
+        )
+        for teamId in teamIds:
+            if len(projectIds) >= limit:
+                break
+            projectIds += getProjectIds(
+                db, limit, teamId=teamId,
+                private=private
+            )
+
+    # Make sure the size is as per the limit
+    if len(projectIds)>limit:
+        projectIds=projectIds[:limit]
+
+    return [getProjectById(db, projectId) for projectId in projectIds]
+
+
+
+# Patch
 @router.patch("/{projectSlug}", response_model=ProjectRead)
 def patchProject(
     projectSlug: SlugPath, 
@@ -202,6 +287,7 @@ def patchProject(
         )
 
 
+# Delete
 @router.delete("/{projectSlug}", status_code=status.HTTP_204_NO_CONTENT)
 def deleteProjectEndpoint(
     projectSlug: SlugPath, 
