@@ -81,7 +81,6 @@ def signUp(user:Annotated[UserSignUp, Body()],
     try:
         createdUser = createUser(db, user)
     except IntegrityError:
-        # TODO : Separate which column is not given unique and give more responsive error
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Details already exist in database"

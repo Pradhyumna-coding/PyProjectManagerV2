@@ -134,7 +134,6 @@ def getProject(
     project:ProjectDependence,
     accessLevel:UserProjectAccessDependence):
     """Return a project you own, or any public project."""
-    #TODO: Make this more general for query to get projects of a team or a user
     return project
 
 @router.get("/", response_model=list[ProjectRead],
