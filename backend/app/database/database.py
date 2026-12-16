@@ -12,18 +12,18 @@ from app.core.security import hashPassword
 # User Models
 from app.datamodels.user import User as UserPydantic
 from app.datamodels.user import UserSignUp, UserModify
-from dataschemas.user import User as UserDb
+from app.database.dataschemas.user import User as UserDb
 # Team Models
 from app.datamodels.team import *
-from dataschemas.team import Team as TeamDb
-from dataschemas.team import Team_Member as Team_MemberDb
+from app.database.dataschemas.team import Team as TeamDb
+from app.database.dataschemas.team import Team_Member as Team_MemberDb
 # Project Models
 from app.datamodels.project import *
-from dataschemas.project import Project as ProjectDb
+from app.database.dataschemas.project import Project as ProjectDb
 # Task Models
 from app.datamodels.tasks import Task as TaskPydantic
 from app.datamodels.tasks import TaskCreate, TaskModify, TaskStatus, TaskPriority
-from dataschemas.task import Task as TaskDb
+from app.database.dataschemas.task import Task as TaskDb
 
 engine = create_engine(
     url = DATABASE_URL,
@@ -228,6 +228,7 @@ def disableUser(db:Session, currentUser:UserPydantic,):
     
 def getTeamRole(db:Session, teamId:str, userId:str):
     """Get the role of the user in given team
+    Since DEFAULT is never stored this will never return role as DEFAULT
 
     Args:
         db : Database Session
@@ -337,6 +338,35 @@ def getTeamMembersDb(db:Session, teamId:str, role=None):
     members = db.scalars(stmt).all()
 
     return [TeamMembersInfo.model_validate(member) for member in members]
+
+def getTeamIdsUser(
+    db:Session,
+    userId:str,
+    limit:int,
+    role:TeamRole|None = None,
+):
+    """Function to get teamIds of all teams whose member is user with id userId.\n
+    Apply filter role to get teams where user has given role
+
+    Args:
+        db: Database session
+        userId: User id of user to search for
+        limit: maximum number of ids to return
+        role: Filter based on role of user
+
+    Returns:
+        list[str] containing list of team ids applying required filters
+    """
+    stmt = (select(Team_MemberDb.team_id)
+            .where(Team_MemberDb.user_id==userId)
+            .limit(limit))
+
+    if role:
+        stmt = stmt.where(Team_MemberDb.role==role)
+
+    teamIds = db.scalars(stmt).all()
+
+    return list(teamIds)
 
 def createTeamDb(db:Session,team:TeamCreate,current_user):
     """Creates new team in the database
@@ -555,6 +585,47 @@ def getProjectById(db:Session, projectId:str):
 
     return project
 
+def getProjectIds(
+    db:Session,
+    limit:int,
+    userId:str|None = None,
+    teamId:str|None = None,
+    private:bool|None = None,
+):
+    """Function to get Project ids of project belonging to either given team or user
+    Only one of userId or teamId should be defined not both
+
+    Args:
+        private: Filter based on if project is private or public
+        db: Database Session
+        limit: Limit on number of ids to return
+        userId: userId of user who owns the projects
+        teamId: teamId of team who own the projects
+
+    Returns:
+        list[str] containing project ids of project owned by given user or team
+
+    Raises:
+        ValueError: if both userId and teamId is defined or not defined
+    """
+    stmt = (select(ProjectDb.project_id).limit(limit))
+
+    if userId and teamId:
+        raise ValueError
+    elif userId:
+        stmt = stmt.where(ProjectDb.owner_user_id==userId)
+    elif teamId:
+        stmt = stmt.where(ProjectDb.owner_team_id==teamId)
+    else:
+        raise ValueError
+
+    if private is not None:
+        stmt = stmt.where(ProjectDb.is_private==private)
+
+    projectIds = db.scalars(stmt).all()
+
+    return list(projectIds)
+
  
 def createProject(db:Session, project:ProjectCreate):
     """Creates a new project row in the database
@@ -655,29 +726,35 @@ def getTaskById(db: Session, task_id: str):
 
 def getTasks(
     db: Session,
+    limit:int,
     project_id: str | None = None,
     assigned_to: str | None = None,
+    created_by : str|None = None,
     status: TaskStatus | None = None,
     priority: TaskPriority | None = None,
 ):
     """Get list of tasks with filters
 
     Args:
+        limit: Number of tasks to return
+        created_by: Filter by id of who created the task
         db: Database session
         project_id: Filter based on project whose tasks are to be returned
-        assigned_to: Filter based on used assigned to
+        assigned_to: Filter based on id of user assigned to
         status: Filter based on task status
         priority: Filter based on task priority
 
     Returns:
         list[Task] model with all tasks applying filters
     """
-    stmt = select(TaskDb)
+    stmt = select(TaskDb).limit(limit)
 
     if project_id is not None:
         stmt = stmt.where(TaskDb.project_id == project_id)
     if assigned_to is not None:
         stmt = stmt.where(TaskDb.assigned_to == assigned_to)
+    if created_by:
+        stmt = stmt.where(TaskDb.created_by==created_by)
     if status is not None:
         stmt = stmt.where(TaskDb.status == status)
     if priority is not None:

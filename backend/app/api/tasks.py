@@ -14,15 +14,15 @@ from app.database.database import (
     deleteTask,
     getTaskById,
     getTasks,
-    modifyTask,
+    modifyTask, getUserByName,
 )
 from app.datamodels.tasks import Task, TaskCreate, TaskModify, TaskPriority, TaskStatus
 
-router = APIRouter(prefix="/projects/{projectSlug}", tags=["tasks"])
+router = APIRouter(tags=["tasks"])
 
 
 @router.post(
-    "/tasks/createTask",
+    "/projects/{projectSlug}/tasks/createTask",
     response_model=Task,
     status_code=status.HTTP_201_CREATED,
 )
@@ -76,43 +76,98 @@ def createTaskEndpoint(
         )
 
 
-@router.get("/tasks", response_model=list[Task])
+@router.get("/projects/{projectSlug}/tasks", response_model=list[Task])
 def getProjectTasks(
     project: ProjectDependence,
     accessLevel: UserProjectAccessDependence,
     db: DatabaseDependence,
-    assignedTo: Annotated[str | None, Query()] = None,
+    createdBy: Annotated[str|None, Query(alias="created-by")] = None,
+    assignedTo: Annotated[str | None, Query(alias="assigned-to")] = None,
     taskStatus: Annotated[TaskStatus | None, Query(alias="status")] = None,
     priority: Annotated[TaskPriority | None, Query()] = None,
+    limit: Annotated[int, Query()] = 20,
 ):
     """Get list of all tasks for a project with required filters
 
     Args:
+        limit: Number of tasks to return
+        createdBy: Filter based on user who created the task
         project: Injected Project details from slug
         accessLevel: Injected Tuple containing if user has access and role
         db: Injected Database Session
-        assignedTo: Filter to find tasks which were assigned to user
+        assignedTo: Filter based on user to whom the task was assigned
         taskStatus: Filter to find tasks with given status
         priority: Filter to find tasks with given priority
 
     Returns:
         list[Task] model of list of tasks of given project with filters
+
+    Raises:
+        HTTPException HTTP_404_NOT_FOUND : If assignedTo or createdBy are not found
     """
-    #TODO: make this more general to get for all projects for a user
-    # as this is always True due to dependence and url having 
+    assignedUser = createdUser = None
+    if assignedTo:
+        assignedUser = getUserByName(db, assignedTo)
+        if not assignedUser:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found"
+            )
+    if createdBy:
+        createdUser = getUserByName(db, createdBy)
+        if not createdUser:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found"
+            )
+
     return getTasks(
         db,
+        limit,
         project_id=project.project_id,
-        assigned_to=assignedTo,
+        assigned_to=assignedUser.user_id if assignedUser else None,
+        created_by=createdUser.user_id if createdUser else None,
         status=taskStatus,
         priority=priority,
     )
 
+@router.get("/tasks", response_model=list[Task])
+def getUserTasks(
+    db: DatabaseDependence,
+    currentUser : CurrentActiveUserDependence,
+    createdOnly : Annotated[str|None, Query(alias="created-only")] = None,
+    taskStatus: Annotated[TaskStatus | None, Query(alias="status")] = None,
+    priority: Annotated[TaskPriority | None, Query()] = None,
+    limit: Annotated[int, Query()] = 20,
+):
+    """Get all tasks of current user applying given filters
+    Filter to get tasks assigned to user or created by user
+    or based on its status and priority
 
-@router.get("/tasks/{taskId}", response_model=Task)
+    Args:
+        limit: Number of tasks to return
+        currentUser: Injected Current user
+        db: Injected Database
+        createdOnly: To Filter based on tasks created by current user
+        taskStatus: Filter based on task status
+        priority: Filter based on task priority
+
+    Returns:
+        list[Task] model applying given filters
+    """
+    return getTasks(
+        db,
+        limit,
+        assigned_to=currentUser.user_id,
+        created_by=currentUser.user_id if createdOnly else None,
+        status=taskStatus,
+        priority=priority
+    )
+
+
+@router.get("/projects/{projectSlug}/tasks/{taskId}", response_model=Task)
 def getProjectTask(
     taskId: Annotated[str, Path(min_length=1, max_length=100)],
-    project: ProjectDependence,
     accessLevel: UserProjectAccessDependence,
     db: DatabaseDependence,
 ):
@@ -120,7 +175,6 @@ def getProjectTask(
 
     Args:
         taskId: task id of task to get
-        project: Injected Project details from slug
         accessLevel: Injected Tuple containing if user has access and role
         db: Injected Database Session
 
@@ -139,7 +193,7 @@ def getProjectTask(
     return task
 
 
-@router.patch("/tasks/{taskId}", response_model=Task)
+@router.patch("/projects/{projectSlug}/tasks/{taskId}", response_model=Task)
 def patchProjectTask(
     taskId: Annotated[str, Path(min_length=1, max_length=100)],
     project: ProjectDependence,
@@ -187,7 +241,7 @@ def patchProjectTask(
 
 
 @router.delete(
-    "/tasks/{taskId}",
+    "/projects/{projectSlug}/tasks/{taskId}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
 def deleteProjectTask(

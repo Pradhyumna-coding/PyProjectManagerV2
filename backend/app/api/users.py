@@ -12,7 +12,6 @@ router = APIRouter(tags=['user'])
 UserIdDependence = Annotated[str, Path()]
 
 # Endpoints to get user details
-#TODO : in user dataschema make username unique not fullname
 
 @router.get("/users/me", response_model=User,
     response_model_exclude=["hashed_password"])
@@ -80,7 +79,7 @@ def getUserName(
         User model containing all details of the user
         
     Raises:
-        HTTPException : With 404 error if user does not exists or user is disabled
+        HTTPException : With 404 error if user does not exist or user is disabled
     """
 
     userGet = getUserByName(db, username)

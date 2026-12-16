@@ -1,10 +1,7 @@
-from fastapi import APIRouter, Body, Path, Query
+from fastapi import APIRouter, Body, Query
 
-from dependencies import *
+from app.api.dependencies import *
 from app.database.database import *
-from app.database.dataschemas.team import Team as TeamDb
-from app.database.dataschemas.team import Team_Member as Team_MembersDb
-from app.database.dataschemas.user import User as UserDb
 from app.datamodels.team import (
     TeamCreate,
     TeamMembersAdd,
@@ -125,6 +122,39 @@ def add_team_member(
 # Get
 ##################################
 
+@router.get("/teams", response_model=list[TeamInfo], status_code=200)
+def getUserTeams(
+    db:DatabaseDependence,
+    currentUser:CurrentActiveUserDependence,
+    role : Annotated[TeamRole|None,Query()] = None,
+    limit: Annotated[int, Query()] = 10
+):
+    """Endpoint to get teams of current logged-in user
+    Filter based on role of user in the team
+
+    Args:
+        db: Injected Database session
+        limit: Number of Teams to return, default is set to 10
+        currentUser: Injected Current user
+        role: Filter based on required role, if nothing given takes all
+
+    Returns:
+        list[TeamInfo] model containing all teams currentUser is in applying the filter
+
+    Raises:
+        HTTPException HTTP_422_UNPROCESSABLE_CONTENT : If role is given as DEFAULT
+    """
+    if role==TeamRole.DEFAULT:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid Team Role"
+        )
+
+    teamIds = getTeamIdsUser(db, currentUser.user_id, limit, role)
+
+    return [getTeamById(db, teamId) for teamId in teamIds]
+
+
 @router.get("/teams/{teamSlug}",response_model=TeamInfo,status_code= 200)
 def get_team(
     team : TeamDependence
@@ -150,6 +180,7 @@ def get_team_members(
     If role is mentioned and not DEFAULT then members are filtered based on that
 
     Args:
+        role: Filter based on given role which cannot be DEFAULT
         team : Injected TeamInfo from teamSlug in path
         db : Injected Database
 
@@ -247,7 +278,7 @@ def patchTeamMember(
     team:TeamDependence,
     username: Annotated[str, Path()],
     currentLead:TeamLeadDependence,
-    update: Annotated[TeamMemberUpdate, Body()]):
+    payload: Annotated[TeamMemberUpdate, Body()]):
     """Update team member info which is role of the member
     The user who sent the request must be team lead
     If updating lead it automatically updates in both databases
@@ -261,7 +292,7 @@ def patchTeamMember(
         team: Injected TeamInfo from teamSlug in Path
         username: username of user whose details is supposed to be changed
         currentLead: User who sent request and has to be Team Lead
-        update : details that has to be updated which is role
+        payload : details that has to be updated which is role
 
     Raises:
         HTTPException HTTP_404_NOT_FOUND : If user with username does not exist
@@ -292,8 +323,8 @@ def patchTeamMember(
 
     # Check team lead change
     # Make sure the lead is changing to someone else not themselves
-    if update.role==TeamRole.LEAD:
-        patchTeamMemberDb(db, team.team_id, member.user_id, update)
+    if payload.role==TeamRole.LEAD:
+        patchTeamMemberDb(db, team.team_id, member.user_id, payload)
         updateTeamLead(db, team.team_id, member.user_id)
         # make current lead to be contributor
         patchTeamMemberDb(db, team.team_id,
@@ -301,11 +332,11 @@ def patchTeamMember(
         return
 
     # If it is setting role to default then delete the member
-    if update.role==TeamRole.DEFAULT:
+    if payload.role==TeamRole.DEFAULT:
         deleteTeamMemberDb(db, team.team_id, member.user_id)
         return
 
-    patchTeamMemberDb(db, team.team_id, member.user_id, update)
+    patchTeamMemberDb(db, team.team_id, member.user_id, payload)
 
 
 ##################################

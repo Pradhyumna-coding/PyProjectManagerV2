@@ -71,6 +71,13 @@ def signUp(user:Annotated[UserSignUp, Body()],
             detail="User already exists"
         )
 
+    # Make sure username is not me as it is reserved
+    if user.username == "me":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="me is reserved for getting current user"
+        )
+
     try:
         createdUser = createUser(db, user)
     except IntegrityError:
