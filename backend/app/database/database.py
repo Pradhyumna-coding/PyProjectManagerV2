@@ -697,7 +697,7 @@ def updateProjectUpdateTime(db:Session,projectId:str):
     stmt = (update(ProjectDb).where(ProjectDb.project_id==projectId)
             .values(updated_at=datetime.now(timezone.utc)))
 
-    db.scalar(stmt)
+    db.execute(stmt)
     db.commit()
 
  

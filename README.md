@@ -2,7 +2,7 @@ PyProjectManagerV2 with frontend and backend
 
 # How to run
 
-Follow steps in `backend/README.md` to set up backend.
+Follow steps in `backend/README.md` to set up backend and `frontend/README.md` to set up frontend.
 
 If done start backend by running the following in `backend` folder:
 ```
