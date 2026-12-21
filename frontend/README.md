@@ -1,32 +1,165 @@
-# React + TypeScript + Vite
+# PyProjectManager Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Frontend web client for **PyProjectManager**, built with React, TypeScript, and Vite using a JetBrains New UI / Islands Dark inspired interface.
 
-Currently, two official plugins are available:
+# How to run
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Set your working directory to `/frontend` and make sure the backend is running on `http://127.0.0.1:8000` (see `../backend/README.md`).
 
-## React Compiler
+## Using `pnpm` (Recommended)
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+Install dependencies:
+```bash
+pnpm install
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Start the development server:
+```bash
+pnpm dev
+```
+
+Build for production (type-check + Vite bundle):
+```bash
+pnpm build
+```
+
+Preview the production build locally:
+```bash
+pnpm preview
+```
+
+Lint the codebase:
+```bash
+pnpm lint
+```
+
+## Using `npm`
+
+Install dependencies:
+```bash
+npm install
+```
+
+Start the development server:
+```bash
+npm run dev
+```
+
+Build for production (type-check + Vite bundle):
+```bash
+npm run build
+```
+
+Preview the production build locally:
+```bash
+npm run preview
+```
+
+Lint the codebase:
+```bash
+npm run lint
+```
+
+Open http://localhost:5173
+
+# Environment Configuration (Optional)
+
+In local development, Vite proxies `/api/*` requests to `http://127.0.0.1:8000/*` automatically (configured in `vite.config.ts`).
+
+If your backend or Git HTTP server runs at a different URL, create a `.env` file in `/frontend`:
+```env
+VITE_API_BASE_URL=http://127.0.0.1:8000
+VITE_GIT_BASE_URL=http://127.0.0.1:8000
+```
+
+# Features & Screens
+
+- **Auth (`/login`, `/signup`):** JWT Bearer token login and account signup with auto-generated usernames.
+- **Workspace / Main Screen (`/`, `/projects`):**
+  - Filter by `All`, `Internal`, or `GitHub` links.
+  - **Folder View:** Virtual nested folders synced to `folders.json` via `GET`/`PUT /users/{user_id}/folders`. Drag and drop projects to move or hold `Ctrl`/`Alt` to copy links across multiple folders, or use the multi-folder link modal.
+  - **List View:** Visibility filter (`Private` / `Public`), sorting (`Updated`, `Created`, `Name`, ascending/descending), and created/updated timestamps.
+- **Project IDE Window (`/projects/{projectSlug}`):**
+  - 3-pane IDE layout with collapsible **Files**, **Branches**, **Project Info** (read-only), **Project Settings** (confirmation prompts for default branch change, visibility toggle in Danger zone, and deletion), and **Project Tasks**.
+  - Lazy single-layer Git directory tree (all folders start collapsed; contents load on expand).
+  - Multi-tab code viewer with Darcula syntax highlighting, line numbers, Raw/Copy actions, and rendered Markdown preview toggle.
+  - Inline task **Status** and **Priority** (`High` / `Medium` / `Low`) editing and filtering.
+  - Copyable HTTP `git clone` command popover.
+- **My Tasks (`/tasks`):** Cross-project task list with status/priority/created-by-me filters, inline dropdown editing, and click-to-edit modal.
+- **Teams (`/teams`, `/teams/{teamSlug}`):** Create/delete teams, responsive member and team project grids, role management, and username search when adding members.
+- **User Profile (`/users/{username}`):** Public user info page with profile details, email, and join date.
+- **Settings (`/settings`):** Update profile, change password, disable account, and integrations placeholder (future GitHub OAuth/PAT syncing).
+- **Quick Jump (`Ctrl+K`):** Keyboard command palette across projects, GitHub links, teams, and views.
+
+# Keyboard Shortcuts
+
+- `Ctrl+K` — Open Quick Jump command palette
+- `Ctrl+B` — Toggle left tool window (inside Project Window)
+- `Alt+T` — Toggle Project Tasks panel (inside Project Window)
+- `Esc` — Close open modal, dropdown, or command palette
+
+# Libraries and packages used
+
+- `react` & `react-dom` : UI library
+- `vite` : Dev server, proxy, and build tool
+- `typescript` : Static typing
+- `react-router-dom` : Client-side routing
+- `axios` : HTTP client with Bearer JWT interceptor
+- `@tanstack/react-query` : Server-state caching and optimistic updates
+- `lucide-react` : Crisp outline icons
+- `highlight.js` : Syntax highlighting (Darcula-style theme)
+- `react-markdown` & `remark-gfm` : Rendered Markdown preview for `.md` files
+- `oxlint` : Fast linter
+
+# Folder Structure
+
+```text
+frontend/
+├── index.html
+├── package.json
+├── pnpm-lock.yaml
+├── vite.config.ts
+├── tsconfig.json
+└── src/
+    ├── main.tsx
+    ├── App.tsx
+    ├── styles/
+    │   ├── tokens.css          # JetBrains New UI dark palette & spacing tokens
+    │   ├── reset.css           # Base resets, scrollbars, syntax highlight theme
+    │   └── layout.css          # IDE shell, toolbar, stripes, islands, modals
+    ├── api/                    # Typed Axios API modules (one per backend router)
+    │   ├── client.ts
+    │   ├── auth.ts
+    │   ├── system.ts
+    │   ├── users.ts
+    │   ├── folders.ts
+    │   ├── teams.ts
+    │   ├── projects.ts
+    │   ├── git.ts
+    │   ├── tasks.ts
+    │   └── github.ts           # Boundary for future GitHub OAuth/PAT sync
+    ├── types/                  # TypeScript mirrors of backend Pydantic models
+    ├── context/
+    │   ├── AuthContext.tsx
+    │   └── ToastContext.tsx
+    ├── hooks/
+    │   ├── useFolders.ts
+    │   └── useUsersCache.ts
+    ├── utils/
+    │   ├── folderTree.ts
+    │   ├── format.ts
+    │   ├── language.ts
+    │   ├── slug.ts
+    │   └── time.ts
+    ├── components/
+    │   ├── ui/                 # Avatar, Dropdown, GitHubIcon, Modal
+    │   └── ide/                # AppShell, CommandPalette, StatusBar
+    └── features/
+        ├── auth/               # LoginPage, SignupPage
+        ├── workspace/          # WorkspacePage, folder & project modals
+        ├── project/            # ProjectWindowPage, RepoFileTree, CodeViewer, TasksPane
+        ├── tasks/              # MyTasksPage, taskOptions
+        ├── teams/              # TeamsPage
+        ├── users/              # UserProfilePage
+        └── settings/           # SettingsPage
+```
