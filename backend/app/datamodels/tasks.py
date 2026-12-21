@@ -21,7 +21,7 @@ class TaskCreate(BaseModel):
     task_id:Annotated[str,Field(default_factory=createUUID)]
     project_id:Annotated[str,Field(min_length=1,max_length=100)]
     title:Annotated[str,Field(min_length=1,max_length=100)]
-    description:Annotated[str,Field(min_length=1,max_length=100)]
+    description:Annotated[str,Field(min_length=1,max_length=1000)]
     assigned_to:Annotated[str|None,Field(min_length=1,max_length=100)] = None
     priority : Annotated[TaskPriority, Field()]
     status : Annotated[TaskStatus, Field()]

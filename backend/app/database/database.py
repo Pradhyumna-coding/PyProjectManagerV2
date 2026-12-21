@@ -686,7 +686,20 @@ def modifyProject(db:Session, currentProjectSlug:str, modifiedProject:ProjectUpd
         raise
  
     return ProjectRead.model_validate(updatedProject)
- 
+
+def updateProjectUpdateTime(db:Session,projectId:str):
+    """Change the updated at time of a project without modifying any other details
+
+    Args:
+        db: Database session
+        projectId: Project id of project to update
+    """
+    stmt = (update(ProjectDb).where(ProjectDb.project_id==projectId)
+            .values(updated_at=datetime.now(timezone.utc)))
+
+    db.scalar(stmt)
+    db.commit()
+
  
 def deleteProjectDb(db:Session, projectSlug:str):
     """Deletes the project row from the database\n

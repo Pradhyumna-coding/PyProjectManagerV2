@@ -1,4 +1,5 @@
 from fastapi import FastAPI, Depends
+from fastapi.middleware.cors import CORSMiddleware 
 from sqlalchemy.orm import Session
 
 from app.api.auth import router as auth_router
@@ -21,6 +22,17 @@ app = FastAPI(
     title="PyProjectManager",
     description="A git server with ability to form teams and projects for a Git repo",
     version="1.0"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],    
 )
 
 @app.get("/health", tags=["system"])

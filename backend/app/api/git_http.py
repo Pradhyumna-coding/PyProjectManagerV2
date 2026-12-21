@@ -5,6 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, Query, Response
 
 from app.api.dependencies import *
+from app.database.database import updateProjectUpdateTime
 
 router = APIRouter(tags=["git"])
 
@@ -239,5 +240,7 @@ async def gitReceivePack(
     stdout, stderr = await proc.communicate(input=reqBody)
 
     headersDict, rawBody = formatResponse(stdout)
+
+    updateProjectUpdateTime(db, project.project_id)
 
     return Response(content=rawBody, headers=headersDict)

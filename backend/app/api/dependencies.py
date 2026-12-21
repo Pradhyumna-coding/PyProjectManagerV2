@@ -2,10 +2,10 @@ import uuid
 from pathlib import Path as FilePath
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status, Path, Request
+from fastapi import Depends, HTTPException, status, Path, Request, Query
 from fastapi.security import OAuth2PasswordBearer, HTTPBasic
 from jwt.exceptions import InvalidTokenError, ExpiredSignatureError
-from pygit2 import Repository
+from pygit2 import Repository, GitError, Tree
 from sqlalchemy.orm import Session
 
 from app.core.config import BASE_PROJECTS_FOLDER
@@ -373,3 +373,35 @@ def getRepoFromSlug(
     with getRepo(path) as repo:
         yield repo
 RepositoryDependence = Annotated[Repository, Depends(getRepoFromSlug)]
+"""Returns git repo in storage/projects of project from project slug"""
+
+
+def getRepoTree(
+    project: ProjectDependence,
+    repo : RepositoryDependence,
+    branch: Annotated[str | None, Query()] = None,
+    commitSha: Annotated[str | None, Query(alias="commit")] = None,
+):
+    if not branch:
+        branch = project.default_branch
+
+    if repo.is_empty:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Repository is empty"
+        )
+
+    try:
+        if commitSha:
+            commit = repo.revparse_single(commitSha)
+        else:
+            commit = repo.revparse_single(branch)
+    except GitError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Branch or Commit not found"
+        )
+
+    return commit.tree
+RepoTreeDependence = Annotated[Tree, Depends(getRepoTree)]
+"""Returns root tree of repo with given branch or commit"""

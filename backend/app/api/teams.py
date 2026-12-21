@@ -93,8 +93,8 @@ def add_team_member(
         )
 
     # Ensure the member added actually exists
-    member = getUserById(db, member.user_id)
-    if not member:
+    existingUser = getUserById(db, member.user_id)
+    if not existingUser:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Member to be added not found"
@@ -102,21 +102,21 @@ def add_team_member(
 
     # Check if member is already part of the team
     existRole = getTeamRole(db, team.team_id, member.user_id)
-    if not existRole:
+    if existRole:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Team Member already exists"
         )
 
     try:
-        member = addMemberDb(db, team.team_id, member)
+        addedMember = addMemberDb(db, team.team_id, member)
     except IntegrityError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Member already exists or a database constraint was violated"
         )
 
-    return member
+    return addedMember
 
 ##################################
 # Get
@@ -219,7 +219,7 @@ def get_team_user_info(
 
     # Check if user with username exists
     browseUser = getUserByName(db, username)
-    if not browseUser and not browseUser.disabled:
+    if not browseUser or not browseUser.disabled:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User with username does not exist"

@@ -1,12 +1,12 @@
 import pygit2
-from pygit2 import Repository, GitError, Blob
+from pygit2 import Repository, GitError, Blob, Tree
 from pathlib import Path
 from fastapi.exceptions import HTTPException
 from fastapi import status
 from contextlib import contextmanager
 
 from app.datamodels.git_models import (
-    GitBranch
+    GitBranch, GitTreeEntry, GitTreeLayer,
 )
 
 MAX_FILE_SIZE = 1 * 1024 * 1024  # 1 MB file limit while returning file blob
@@ -58,46 +58,25 @@ def getBranches(repo:Repository):
 def getFileBlob(
     repo:Repository,
     internalTreePath:str,
-    branch : str,
-    commitSha : str|None = None
+    root_tree : Tree
     ):
     f"""Get file contents of file at given internal path in repo
     
     Args:
+        root_tree: Tree from which the file must be found
         repo: Repository of project
         internalTreePath: Internal path in tree
-        branch: Branch on which we need to search
-        commitSha: SHA Commit of commit on which we search ahs to be done, can be None in which case HEAD is taken
 
     Returns:
         str containing the file contents
         
     Raises:
-        HTTPException HTTP_404_NOT_FOUND1: If repo is empty
-        HTTPException HTTP_404_NOT_FOUND2: If given branch or commit could not be found
-        HTTPException HTTP_404_NOT_FOUND2: If given path is not found on tree        
+        HTTPException HTTP_404_NOT_FOUND: If given path is not found on tree        
         HTTPException HTTP_400_BAD_REQUEST: If given path points to a folder instead of a file
         HTTPException HTTP_413_CONTENT_TOO_LARGE: If given file is larger than {MAX_FILE_SIZE // (1024 * 1024)} MB
         HTTPException HTTP_415_UNSUPPORTED_MEDIA_TYPE: If given file is non-textual
     """
-    if repo.is_empty:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Repository is empty"
-        )
 
-    try:
-        if commitSha:
-            commit = repo.revparse_single(commitSha)
-        else:
-            commit = repo.revparse_single(branch)
-    except GitError:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Branch or Commit not found"
-        )
-
-    root_tree = commit.tree
     try:
         entry = root_tree[internalTreePath.strip("/")]
     except:
@@ -126,4 +105,53 @@ def getFileBlob(
 
     return blob.data.decode()
     
-# TODO: Implement getProjectTree
+
+def getRepoTreeLayer(
+    internalTreePath:str,
+    root_tree : Tree
+):
+    """Get single layer depth of internal tree of given repo
+    Returns only single layer depth so call recursively to get entire structure
+
+    Args:
+        internalTreePath:
+        repo: Repository to get tree of
+        root_tree: Tree from which the layer should be given
+
+    Returns:
+        GitTreeLayer containing entries of objects inside given folder path
+
+    Raises:
+        HTTPException HTTP_404_NOT_FOUND : If given path is not found
+        HTTPException HTTP_400_BAD_REQUEST : If given path is ot a file instead of folder
+    """
+
+    clean_path = internalTreePath.strip("/")
+    if not clean_path:
+        entry = root_tree
+    else:
+        try:
+            entry = root_tree[clean_path]
+        except KeyError:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Folder path not found"
+            )
+
+    if entry.type_str != "tree":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Given path is to a file not folder"
+        )
+
+    entries = [GitTreeEntry(
+        name = f.name,
+        path=internalTreePath.strip("/"),
+        type= "folder" if f.type_str == "tree" else "file",
+        sha=str(f.id),
+    ) for f in entry ]
+
+    return GitTreeLayer(
+        path=internalTreePath,
+        entries=entries
+    )
