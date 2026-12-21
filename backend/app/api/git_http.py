@@ -90,7 +90,7 @@ def formatResponse(stdout:bytes):
     return headersDict, rawBody
 
 
-@router.get("/repos/{projectSlug}.git/info/refs")
+@router.get("/projects/{projectSlug}.git/info/refs")
 async def gitInfo(
     request:Request, 
     service:Annotated[Literal["git-receive-pack", "git-upload-pack"], Query()], 
@@ -139,7 +139,7 @@ async def gitInfo(
     return Response(content=rawBody, headers=headersDict)
 
 
-@router.post("/repos/{projectSlug}.git/git-upload-pack")
+@router.post("/projects/{projectSlug}.git/git-upload-pack")
 async def gitUploadPack(
     request:Request, 
     project:ProjectDependence,
@@ -184,7 +184,7 @@ async def gitUploadPack(
 
     return Response(content=rawBody, headers=headersDict)
 
-@router.post("/repos/{projectSlug}.git/git-receive-pack")
+@router.post("/projects/{projectSlug}.git/git-receive-pack")
 async def gitReceivePack(
     request:Request, 
     project:ProjectDependence,
