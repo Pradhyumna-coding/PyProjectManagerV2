@@ -23,7 +23,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { useUsersCache } from '../../hooks/useUsersCache'
 import type { User } from '../../types/user'
-import { formatBytes } from '../../utils/format'
+import { formatBytes, truncateFileName } from '../../utils/format'
 import { detectLanguage, isMarkdownFile } from '../../utils/language'
 import { CodeViewer } from './CodeViewer'
 import { MarkdownPreview } from './MarkdownPreview'
@@ -571,7 +571,8 @@ export function ProjectWindowPage() {
             >
               {openTabs.map((tab) => {
                 const isActive = tab === activeFile
-                const label = tab.split('/').pop() || tab
+                const fullName = tab.split('/').pop() || tab
+                const label = truncateFileName(fullName, 22)
                 return (
                   <div
                     key={tab}
@@ -676,11 +677,15 @@ git push -u origin ${project.default_branch}`}
                 {/* Breadcrumb */}
                 <div
                   className="mono muted"
+                  title={activeFile}
                   style={{
                     padding: '6px 14px',
                     fontSize: 11.5,
                     borderBottom: '1px solid var(--border-subtle)',
                     background: 'var(--bg-island)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
                   }}
                 >
                   {activeFile.split('/').join(' / ')}
