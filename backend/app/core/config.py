@@ -27,6 +27,14 @@ HASHING_ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_TIME = 30
 """Time for which the access token remains active"""
 
+# Github
+GITHUB_APP_ID = os.getenv("GITHUB_APP_ID")
+GITHUB_CLIENT_ID = os.getenv("GITHUB_CLIENT_ID")
+GITHUB_CLIENT_SECRET = os.getenv("GITHUB_CLIENT_SECRET")
+GITHUB_APP_LINK = os.getenv("GITHUB_APP_LINK")
+GITHUB_OAUTH_ENCRYPTION_KEY = os.getenv("GITHUB_OAUTH_ENCRYPTION_KEY")
+
+#Database
 DATABASE_URL = "sqlite:///./manager.db"
 
 # Folders

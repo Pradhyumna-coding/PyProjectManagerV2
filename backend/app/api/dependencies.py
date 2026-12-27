@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 from pathlib import Path as FilePath
 from typing import Annotated
 
@@ -10,19 +11,28 @@ from sqlalchemy.orm import Session
 
 from app.core.config import BASE_PROJECTS_FOLDER
 from app.core.security import decodeAccessToken, TokenData, verifyPassword
+from app.core.util import nowUTC
 from app.database.database import (
-    getUserByName,
-    getUserById,
     getDb,
-    getProjectBySlug,
-    getTeamRole,
-    getUserHashedPassword,
-    getTeamBySlug, getTaskById,
 )
+from app.database.datamanagers.GithubDBManager import (
+    getGithubUser,
+    updateConnectionStatus, updateTokens,
+)
+from app.database.datamanagers.TaskDBManager import getTaskById
+from app.database.datamanagers.ProjectDBManager import getProjectBySlug
+from app.database.datamanagers.TeamDBManager import getTeamRole, getTeamBySlug
+from app.database.datamanagers.UserDBManager import (
+    getUserById,
+    getUserByName,
+    getUserHashedPassword,
+)
+from app.datamodels.github_models import GithubConnectionStatus, GithubUser
 from app.datamodels.project import ProjectRead
 from app.datamodels.team import TeamRole, TeamInfo
 from app.datamodels.user import User
 from app.git_services.git_service import getRepo
+from app.github_services.github_auth import refreshTokens
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/token")
 
@@ -130,6 +140,67 @@ def getCurrentActiveUser(user:CurrentUserDependence):
     return user
 CurrentActiveUserDependence = Annotated[User,Depends(getCurrentActiveUser)]
 """Dependency Injection for injection the User from OAuth2 token only if he is active"""
+
+##################################
+# GitHub
+##################################
+
+def getCurrentGithubUser(db:DatabaseDependence,currentUser:CurrentActiveUserDependence):
+    """Function to get GitHub user details of current user
+    This also checks that the access tokens have not expired
+    and if they have, automatically refreshes and gives new tokens
+    but if they cannot be refreshed raises error
+
+    Args:
+        currentUser: Injected Current Active user
+        db: Injected Database session
+
+    Returns:
+        GithubUser of the user
+
+    Raises:
+        HTTPException HTTP_401_UNAUTHORIZED : The tokens of the user have expired or do not exist
+        HTTPException HTTP_502_BAD_GATEWAY :  If the tokens could not be refreshed
+    """
+    githubUser = getGithubUser(db, currentUser.user_id)
+    if (not githubUser or
+            githubUser.status in [GithubConnectionStatus.RECONNECT, GithubConnectionStatus.REVOKED]):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Current User's GitHub is Not linked"
+        )
+
+    # Check for expiry of user access tokens
+    currentTime = nowUTC()
+    if githubUser.user_access_token_expiry-timedelta(minutes=5) > currentTime: # user token expired
+        if githubUser.refresh_token_expiry > currentTime: # refresh token has also expired needs re-login
+            updateConnectionStatus(
+                db,
+                GithubConnectionStatus.RECONNECT,
+                githubUser.connection_id
+            )
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Current User's GitHub is Not linked"
+            )
+        if githubUser.refresh_token_expiry-timedelta(hours=1) > currentTime: # refresh token will soon expire
+            try:
+                res = refreshTokens(githubUser.refresh_token)
+                updateTokens(db, res, githubUser.connection_id)
+                return getGithubUser(db, currentUser.user_id)
+
+            except: # We could have old tokens if too many requests were sent simultaneously
+                newUser = getGithubUser(db, currentUser.user_id)
+                if newUser.refresh_token!=githubUser.refresh_token:
+                    return newUser
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="Github returned invalid result"
+                )
+
+    return githubUser
+GithubUserDependence = Annotated[GithubUser, Depends(getCurrentGithubUser)]
+"""Dependency to get current user's Github details stored in the database"""
 
 ##################################
 # Teams

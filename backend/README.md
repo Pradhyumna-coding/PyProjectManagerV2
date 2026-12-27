@@ -59,6 +59,7 @@ Open http://127.0.0.1:8000/docs
 - alembic : Database migration and incremental Schema Versioning
 - pygit2 : To manage Pull requests and access file content in Python
 - python-dotenv : To read .env and access variables in it
+- redis : For fast management of GitHub login
 
 # Files
 - `app/main.py` - FastAPI entry point, registers all routers and `/health`

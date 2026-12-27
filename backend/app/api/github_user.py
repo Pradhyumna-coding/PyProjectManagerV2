@@ -1,0 +1,144 @@
+from datetime import timedelta
+from fastapi import APIRouter, Query, Response,Path
+from requests.exceptions import HTTPError
+from sqlalchemy.exc import IntegrityError
+
+from app.api.dependencies import *
+from app.core.config import GITHUB_APP_LINK
+from app.core.security import createAccessToken
+from app.database.datamanagers.GithubDBManager import addGithubUser, syncReposMetadata
+from app.github_services.github_auth import (
+    getTokensFromCode,
+    getGithubUserDetails,
+    getGithubRepos,
+)
+
+router = APIRouter(tags=["github"])
+
+@router.get("/github/connect",)
+def connectGithub(
+    currentUser : CurrentActiveUserDependence
+):
+    """Endpoint to start GitHub OAuth login\n
+    Contains GitHub app link and state that is added as query parameter contain the user id of current user,
+    and purpose to make sure normal JWT login token is not used to fake.
+
+    Args:
+        currentUser : The user who sent the request
+
+    Returns:
+        A dictionary which is converted to JSON which contains
+        github_app : The link the frontend has to redirect the useer to
+        state : A JWT token for backend to verify the user later when GitHub authorizes the user and redirects.
+        Frontend adds this as a query parameter while redirecting for GitHub to pass this while calling callback URL
+    """
+    # TODO : Change this to more robust using Redis in next version
+    return {
+        "github_app" : GITHUB_APP_LINK,
+        "state" : createAccessToken(
+            {
+                "sub" : currentUser.user_id,
+                "purpose" : "github_oauth"
+            },
+            expires_delta=timedelta(minutes=5)
+            # User has 5 minutes to install and authorize else the jwt will be invalidated
+        )
+    }
+
+@router.get("/github/callback", status_code=status.HTTP_201_CREATED)
+def githubCallback(
+    db : DatabaseDependence,
+    state:Annotated[str, Query()],
+    code:Annotated[str, Query()],
+    installation_id:Annotated[int|None, Query()] = None,
+):
+    """Endpoint GitHub calls after user authorizes and installs the app.\n
+    This endpoint is specifically added in GitHub while creating app so change it as per requirement.\n
+    The code given by GitHub for backend is used to get user access token and refresh token
+    which are not given directly as it should not be leaked in frontend and the transaction should be purely backend.
+
+    Args:
+        db: Injected Database session
+        code: The code given by GitHub to get user access token and refresh token
+        installation_id: The installation id for the user which must be stored in database
+        state : The state we passed to GitHub which is returned to verify and identify the user
+
+    Raises:
+        HTTPException HTTP_400_BAD_REQUEST: If the installation id is not found which is means the user has not authorized and only installed-check
+        HTTPException HTTP_422_UNPROCESSABLE_CONTENT : If the state token is invalid
+        HTTPException HTTP_502_BAD_GATEWAY : If access tokens or user data cannot be found
+        HTTPException HTTP_400_BAD_REQUEST : If database error occurred
+    """
+    if not installation_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Installation ID not found"
+        )
+
+    try:
+        state_dict = decodeAccessToken(state)
+        user_id = state_dict["sub"]
+        if state_dict["purpose"]!="github_oauth":
+            raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid state found"
+        )
+
+    except:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid state found"
+        )
+
+    try:
+        res = getTokensFromCode(code)
+        userData = getGithubUserDetails(res["access_token"])
+    except:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="code is invalid"
+        )
+
+    try:
+        addGithubUser(
+            db = db,
+            res=res,
+            userId = user_id,
+            installation_id = installation_id,
+            userData=userData
+        )
+    except IntegrityError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Database error"
+        )
+
+
+@router.get("/github/repos")
+def getGithubUserRepos(
+    db:Session,
+    githubUser: GithubUserDependence,
+    linkedOnly : Annotated[bool, Query(alias="linked-only")] = False,
+    private: Annotated[bool|None, Query(alias="private")] = None,
+):
+    """Endpoint to get all GitHub repos of current user.\n
+    Returns repos that are linked and unlinked, use filters to get only linked.\n
+    If private is None all repos are returned, if True only private repos are returned while False returns only public repos
+
+    Args:
+        private: Filter repos based on visibility
+        linkedOnly: Filter to return only repos that have been linked
+        db: Injected Database session
+        githubUser: Injected GitHub details of current user
+
+    Returns:
+        list[GithubRepo] model applying given filters"""
+
+    repoJsonList = getGithubRepos(
+        githubUser.user_access_token,
+        private,
+    )
+    allRepos = syncReposMetadata(db, repoJsonList, linkedOnly)
+
+    return allRepos
+

@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, Query, Response
 
 from app.api.dependencies import *
-from app.database.database import updateProjectUpdateTime
+from app.database.datamanagers.ProjectDBManager import updateProjectUpdateTime
 
 router = APIRouter(tags=["git"])
 

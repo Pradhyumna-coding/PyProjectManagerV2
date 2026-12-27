@@ -9,14 +9,14 @@ from app.api.dependencies import (
     ProjectDependence,
     UserProjectAccessDependence, checkTaskAccessDependence,
 )
-from app.database.database import (
-    createTask,
-    deleteTask,
+from app.database.datamanagers.TaskDBManager import (
     getTaskById,
     getTasks,
-    modifyTask, getUserByName,
+    createTask,
+    modifyTask, deleteTask,
 )
-from app.datamodels.tasks import Task, TaskCreate, TaskModify, TaskPriority, TaskStatus
+from app.database.datamanagers.UserDBManager import getUserByName
+from app.datamodels.task import Task, TaskCreate, TaskModify, TaskPriority, TaskStatus
 
 router = APIRouter(tags=["tasks"])
 

@@ -1,11 +1,11 @@
 import uuid
 from datetime import timedelta, datetime, timezone
-
 import jwt
 from pwdlib import PasswordHash
 from pydantic import BaseModel
+from cryptography.fernet import Fernet
 
-from app.core.config import SECRET_KEY, HASHING_ALGORITHM
+from app.core.config import SECRET_KEY, HASHING_ALGORITHM, GITHUB_OAUTH_ENCRYPTION_KEY
 
 password_hash = PasswordHash.recommended()
 
@@ -33,6 +33,7 @@ def hashPassword(plainPassword):
     return password_hash.hash(plainPassword)
 
 
+# JWT Token
 class Token(BaseModel):
     access_token : str
     token_type : str
@@ -75,3 +76,11 @@ def createUUID():
         Randomly Generated UUID using `uuidv4`
     """
     return str(uuid.uuid4())
+
+# Encryption
+fernetEncrypter = Fernet(GITHUB_OAUTH_ENCRYPTION_KEY)
+
+def encrypt(s:str):
+    return fernetEncrypter.encrypt(bytes(s,"utf-8")).decode("utf-8")
+def decrypt(s:str):
+    return fernetEncrypter.decrypt(s).decode("utf-8")

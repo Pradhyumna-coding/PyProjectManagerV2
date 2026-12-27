@@ -15,7 +15,7 @@ from app.database.dataschemas.user import User as UserDb
 from app.database.dataschemas.team import Team as TeamDb
 from app.database.dataschemas.project import Project as ProjectDb
 from app.database.dataschemas.task import Task as TaskDb
-from app.datamodels.tasks import TaskStatus
+from app.datamodels.task import TaskStatus
 
 
 app = FastAPI(
