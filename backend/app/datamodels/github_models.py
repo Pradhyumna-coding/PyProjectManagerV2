@@ -1,9 +1,17 @@
 import datetime
 from typing import Annotated, Literal
-from pydantic import BaseModel, Field, ConfigDict, AwareDatetime, field_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    ConfigDict,
+    AwareDatetime,
+    field_validator,
+    BeforeValidator,
+)
 
 from enum import Enum
 
+from app.core.config import ensure_utc
 from app.core.security import decrypt
 
 
@@ -28,12 +36,12 @@ class GithubUser(BaseModel):
     installation_id: Annotated[int|None, Field()]
     user_access_token: Annotated[str|None, Field(validation_alias="encrypted_user_access_token")]
     # Since encrypted tokens are stored we have to ask field validators to use them
-    user_access_token_expiry: Annotated[AwareDatetime|None, Field()]
+    user_access_token_expiry: Annotated[AwareDatetime|None, BeforeValidator(ensure_utc)]
     refresh_token: Annotated[str|None, Field(validation_alias="encrypted_refresh_token")]
-    refresh_token_expiry: Annotated[AwareDatetime|None, Field()]
+    refresh_token_expiry: Annotated[AwareDatetime|None, BeforeValidator(ensure_utc)]
     status: Annotated[GithubConnectionStatus, Field()]
-    created_at: Annotated[AwareDatetime, Field()]
-    updated_at: Annotated[AwareDatetime, Field()]
+    created_at: Annotated[AwareDatetime, BeforeValidator(ensure_utc)]
+    updated_at: Annotated[AwareDatetime, BeforeValidator(ensure_utc)]
 
     @field_validator("user_access_token", mode="before")
     @classmethod
@@ -65,6 +73,6 @@ class GithubRepo(BaseModel):
     github_ahead_count: Annotated[int|None, Field()] = None
     github_behind_count: Annotated[int|None, Field()] = None
     last_synced_commit: Annotated[str|None, Field()] = None
-    last_synced_at: Annotated[AwareDatetime|None, Field()] = None
-    created_at: Annotated[AwareDatetime|None, Field()] = None
-    updated_at: Annotated[AwareDatetime|None, Field()] = None
+    last_synced_at: Annotated[AwareDatetime|None, BeforeValidator(ensure_utc)] = None
+    created_at: Annotated[AwareDatetime|None, BeforeValidator(ensure_utc)] = None
+    updated_at: Annotated[AwareDatetime|None, BeforeValidator(ensure_utc)] = None

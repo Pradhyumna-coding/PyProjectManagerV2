@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.functions import current_time
 
+from app.core.config import ensure_utc
 from app.core.security import createUUID, encrypt, decrypt
 from app.core.util import nowUTC
 from app.database.dataschemas.github import (
@@ -45,13 +46,9 @@ def addGithubUserConnection(
             "github_username": userData["login"],
             "installation_id": installation_id,
             "encrypted_user_access_token": encrypt(res["access_token"]),
-            "user_access_token_expiry": currentTime + timedelta(
-                seconds=res["expires_in"]
-            ),
+            "user_access_token_expiry": ensure_utc(currentTime + timedelta( seconds=res["expires_in"] )),
             "encrypted_refresh_token": encrypt(res["refresh_token"]),
-            "refresh_token_expiry": currentTime + timedelta(
-                seconds=res["refresh_token_expires_in"]
-            ),
+            "refresh_token_expiry": ensure_utc(currentTime + timedelta(seconds=res["refresh_token_expires_in"])),
             "status": GithubConnectionStatus.ACTIVE,
             "created_at": currentTime,
             "updated_at": currentTime
@@ -68,9 +65,9 @@ def addGithubUserConnection(
             "github_username" : userData["login"],
             "installation_id": installation_id,
             "encrypted_user_access_token" : encrypt(res["access_token"]),
-            "user_access_token_expiry" : currentTime+timedelta(seconds=res["expires_in"]),
+            "user_access_token_expiry" : ensure_utc(currentTime + timedelta( seconds=res["expires_in"] )),
             "encrypted_refresh_token" : encrypt(res["refresh_token"]),
-            "refresh_token_expiry" : currentTime+timedelta(seconds=res["refresh_token_expires_in"]),
+            "refresh_token_expiry" : ensure_utc(currentTime + timedelta(seconds=res["refresh_token_expires_in"])),
             "status":GithubConnectionStatus.ACTIVE,
             "created_at" : currentTime,
             "updated_at" : currentTime
@@ -148,9 +145,9 @@ def updateTokens(db:Session, res:dict, connectionId:str):
     currentTime = nowUTC()
     updateValues =  {
         "encrypted_user_access_token" : encrypt(res["access_token"]),
-        "user_access_token_expiry" : currentTime+timedelta(seconds=res["expires_in"]),
+        "user_access_token_expiry" : ensure_utc(currentTime + timedelta( seconds=res["expires_in"] )),
         "encrypted_refresh_token" : encrypt(res["refresh_token"]),
-        "refresh_token_expiry" : currentTime+timedelta(seconds=res["refresh_token_expires_in"]),
+        "refresh_token_expiry" : ensure_utc(currentTime + timedelta(seconds=res["refresh_token_expires_in"])),
         "status" : GithubConnectionStatus.ACTIVE
     }
 

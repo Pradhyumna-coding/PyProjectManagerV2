@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import {
   ArrowDown,
@@ -24,6 +24,7 @@ import { fetchProjects } from '../../api/projects'
 import { fetchProjectTasks } from '../../api/tasks'
 import { fetchTeams } from '../../api/teams'
 import { AppShell } from '../../components/ide/AppShell'
+import { ConfirmModal } from '../../components/ui/ConfirmModal'
 import { Dropdown, type DropdownOption } from '../../components/ui/Dropdown'
 import { GitHubIcon } from '../../components/ui/GitHubIcon'
 import { useAuth } from '../../context/AuthContext'
@@ -44,6 +45,7 @@ import {
 } from '../../utils/folderTree'
 import { extractGitHubLabel } from '../../utils/format'
 import { formatRelativeTime, formatShortDate } from '../../utils/time'
+import { GitHubReposModal } from './GitHubReposModal'
 import { LinkToFolderModal } from './LinkToFolderModal'
 import { NewFolderModal } from './NewFolderModal'
 import { NewProjectModal } from './NewProjectModal'
@@ -70,10 +72,14 @@ export function WorkspacePage() {
   const { user } = useAuth()
   const { notify } = useToast()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { tree, saveTree } = useFolders()
 
+  const initialTab = searchParams.get('tab')
   const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<SourceFilter>('all')
+  const [filter, setFilter] = useState<SourceFilter>(
+    initialTab === 'github' ? 'github' : initialTab === 'internal' ? 'internal' : 'all',
+  )
   const [viewMode, setViewMode] = useState<ViewMode>('folders')
   const [visibilityFilter, setVisibilityFilter] = useState<VisibilityFilter>('all')
   const [sortField, setSortField] = useState<SortField>('updated')
@@ -81,12 +87,16 @@ export function WorkspacePage() {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
 
   const [showNewProject, setShowNewProject] = useState(false)
+  const [showGithubRepos, setShowGithubRepos] = useState(false)
   const [folderModal, setFolderModal] = useState<
     | { mode: 'create'; parentId: string }
     | { mode: 'rename'; folderId: string; currentName: string }
     | null
   >(null)
   const [linkingItem, setLinkingItem] = useState<FolderItem | null>(null)
+  const [confirmUnlink, setConfirmUnlink] = useState<{ folderId: string; item: FolderItem } | null>(null)
+  const [confirmDeleteFolder, setConfirmDeleteFolder] = useState<{ folderId: string; name: string } | null>(null)
+  const [confirmBusy, setConfirmBusy] = useState(false)
   const [dragOverFolderId, setDragOverFolderId] = useState<string | null>(null)
   const [dragPayload, setDragPayload] = useState<{ item: FolderItem; sourceFolderId?: string } | null>(null)
 
@@ -179,16 +189,30 @@ export function WorkspacePage() {
     notify(`Updated folder links for "${item.project_name}"`, 'success')
   }
 
-  const handleUnlink = async (folderId: string, item: FolderItem) => {
-    const next = removeItemFromFolder(tree, folderId, getItemKey(item))
-    await saveTree(next)
-    notify(`Removed link to "${item.project_name}"`, 'info')
+  const handleUnlink = async () => {
+    if (!confirmUnlink) return
+    setConfirmBusy(true)
+    try {
+      const next = removeItemFromFolder(tree, confirmUnlink.folderId, getItemKey(confirmUnlink.item))
+      await saveTree(next)
+      notify(`Removed link to "${confirmUnlink.item.project_name}"`, 'info')
+      setConfirmUnlink(null)
+    } finally {
+      setConfirmBusy(false)
+    }
   }
 
-  const handleDeleteFolder = async (folderId: string, name: string) => {
-    const next = deleteFolder(tree, folderId)
-    await saveTree(next)
-    notify(`Deleted folder "${name}" (projects preserved)`, 'info')
+  const handleDeleteFolder = async () => {
+    if (!confirmDeleteFolder) return
+    setConfirmBusy(true)
+    try {
+      const next = deleteFolder(tree, confirmDeleteFolder.folderId)
+      await saveTree(next)
+      notify(`Deleted folder "${confirmDeleteFolder.name}" (projects preserved)`, 'info')
+      setConfirmDeleteFolder(null)
+    } finally {
+      setConfirmBusy(false)
+    }
   }
 
   const handleDragStart = (e: React.DragEvent, item: FolderItem, sourceFolderId?: string) => {
@@ -332,7 +356,7 @@ export function WorkspacePage() {
                     type="button"
                     className="btn btn-icon btn-sm"
                     title="Remove link from this folder"
-                    onClick={() => handleUnlink(folderId, folderItem)}
+                    onClick={() => setConfirmUnlink({ folderId, item: folderItem })}
                   >
                     <Unlink size={12} />
                   </button>
@@ -430,7 +454,7 @@ export function WorkspacePage() {
                   type="button"
                   className="btn btn-icon btn-sm"
                   title="Remove link from this folder"
-                  onClick={() => handleUnlink(folderId, ext)}
+                  onClick={() => setConfirmUnlink({ folderId, item: ext })}
                 >
                   <Unlink size={12} />
                 </button>
@@ -537,7 +561,7 @@ export function WorkspacePage() {
                 type="button"
                 className="btn btn-icon btn-sm"
                 title="Delete folder"
-                onClick={() => handleDeleteFolder(folder.id, folder.name)}
+                onClick={() => setConfirmDeleteFolder({ folderId: folder.id, name: folder.name })}
               >
                 <Trash2 size={12} />
               </button>
@@ -661,6 +685,16 @@ export function WorkspacePage() {
                     <List size={13} />
                   </button>
                 </div>
+
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setShowGithubRepos(true)}
+                  title="Browse your connected GitHub repositories"
+                >
+                  <GitHubIcon size={13} />
+                  GitHub Repos
+                </button>
 
                 <button
                   type="button"
@@ -830,6 +864,53 @@ export function WorkspacePage() {
           tree={tree}
           onSave={(ids) => handleSaveLinks(linkingItem, ids)}
           onClose={() => setLinkingItem(null)}
+        />
+      )}
+
+      {showGithubRepos && (
+        <GitHubReposModal
+          onAddToFolder={(item) => setLinkingItem(item)}
+          onClose={() => setShowGithubRepos(false)}
+        />
+      )}
+
+      {confirmUnlink && (
+        <ConfirmModal
+          title="Remove link from folder?"
+          description={
+            <>
+              Remove{' '}
+              <span style={{ fontWeight: 600, color: 'var(--text-bright)' }}>
+                {confirmUnlink.item.project_name}
+              </span>{' '}
+              from this folder? The underlying project or repository will not be deleted.
+            </>
+          }
+          confirmLabel="Remove link"
+          danger
+          isPending={confirmBusy}
+          onConfirm={handleUnlink}
+          onClose={() => setConfirmUnlink(null)}
+        />
+      )}
+
+      {confirmDeleteFolder && (
+        <ConfirmModal
+          title="Delete virtual folder?"
+          description={
+            <>
+              Delete folder{' '}
+              <span style={{ fontWeight: 600, color: 'var(--text-bright)' }}>
+                {confirmDeleteFolder.name}
+              </span>{' '}
+              and any subfolders inside it? Your internal projects will be preserved.
+            </>
+          }
+          confirmLabel="Delete folder"
+          danger
+          isPending={confirmBusy}
+          onConfirm={handleDeleteFolder}
+          onClose={() => setConfirmDeleteFolder(null)}
         />
       )}
     </AppShell>

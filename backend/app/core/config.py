@@ -5,7 +5,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 
-def ensure_utc(dt: datetime) -> datetime:
+def ensure_utc(dt: datetime|None) -> datetime|None:
     """Makes sure all datetime used is in UTC timezone
     
     Args:
@@ -14,6 +14,9 @@ def ensure_utc(dt: datetime) -> datetime:
     Returns: 
         The same dt object making sure it is in UTC timezone if timezone does not exist
     """
+    if not dt:
+        return None
+
     if dt.tzinfo is None:
         return dt.replace(tzinfo=timezone.utc)
     return dt

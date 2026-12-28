@@ -172,7 +172,7 @@ def getCurrentGithubUser(db:DatabaseDependence,currentUser:CurrentActiveUserDepe
 
     # Check for expiry of user access tokens
     currentTime = nowUTC()
-    if githubUser.user_access_token_expiry-timedelta(minutes=5) < currentTime: # user token expired
+    if githubUser.user_access_token_expiry < currentTime: # user token expired
         if githubUser.refresh_token_expiry < currentTime: # refresh token has also expired needs re-login
             updateConnectionStatus(
                 db,

@@ -1,6 +1,6 @@
 from app.core.config import FRONTEND_BASE_URL
 from fastapi.responses import RedirectResponse
-from fastapi import APIRouter
+from fastapi import APIRouter, Response, Cookie
 from sqlalchemy.exc import IntegrityError
 
 from app.api.dependencies import *
@@ -21,13 +21,15 @@ router = APIRouter(tags=["github"])
 
 @router.get("/github/connect",)
 def connectGithub(
-    currentUser : CurrentActiveUserDependence
+    currentUser : CurrentActiveUserDependence,
+    response:Response
 ):
     """Endpoint to start GitHub OAuth login\n
     Contains GitHub app link and state that is added as query parameter contain the user id of current user,
     and purpose to make sure normal JWT login token is not used to fake.
 
     Args:
+        response: The response to be sent to add the state cookie
         currentUser : The user who sent the request
 
     Returns:
@@ -37,23 +39,32 @@ def connectGithub(
         Frontend adds this as a query parameter while redirecting for GitHub to pass this while calling callback URL
     """
     # TODO : Change this to more robust using Redis in next version
-    return {
-        "github_app" : GITHUB_APP_LINK,
-        "state" : createAccessToken(
+    response.set_cookie(
+        key="github_oauth_state",
+        value=createAccessToken(
             {
                 "sub" : currentUser.user_id,
                 "purpose" : "github_oauth"
             },
-            expires_delta=timedelta(minutes=5)
+            expires_delta=timedelta(minutes=10)
             # User has 5 minutes to install and authorize else the jwt will be invalidated
-        )
+        ),
+        httponly=True,
+        samesite="lax", # So that cookie is used even when redirected to frontend
+        path="/",
+        max_age=600, # Expire in 10 minutes like the JWT token,
+        secure=False, # Since localhost is http, change to https later
+    )
+
+    return {
+        "github_app" : GITHUB_APP_LINK,
     }
 
 @router.get("/github/callback", status_code=status.HTTP_201_CREATED)
 def githubCallback(
     db : DatabaseDependence,
-    state:Annotated[str, Query()],
     code:Annotated[str, Query()],
+    state:Annotated[str|None, Cookie(alias="github_oauth_state")] = None,
     installation_id:Annotated[int|None, Query()] = None,
 ):
     """Endpoint GitHub calls after user authorizes and installs the app.\n
@@ -78,6 +89,11 @@ def githubCallback(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Installation ID not found"
+            )
+        if not state:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Start linking from PyProjectManager not GitHub"
             )
 
         try:

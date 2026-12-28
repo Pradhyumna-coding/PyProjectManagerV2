@@ -1,21 +1,37 @@
-/**
- * Future boundary for GitHub OAuth / PAT integration.
- *
- * Right now GitHub repositories are linked as `type: "external"` items inside
- * each user's `folders.json` via GET/PUT /users/{user_id}/folders.
- * Once the backend adds GitHub integration endpoints, wire them here.
- */
-
-export interface GitHubRepoSummary {
-  id: string
-  full_name: string
-  name: string
-  html_url: string
-  default_branch: string
-  private: boolean
-  updated_at: string
-}
+import { apiClient } from './client'
+import type { GithubConnectResponse, GithubRepo, GithubUser } from '../types/github'
 
 export function isGitHubIntegrationEnabled(): boolean {
-  return false
+  return true
+}
+
+export async function getGithubConnectUrl(): Promise<GithubConnectResponse> {
+  const { data } = await apiClient.get<GithubConnectResponse>('/github/connect', {
+    withCredentials: true,
+  })
+  return data
+}
+
+export async function fetchGithubMe(): Promise<GithubUser> {
+  const { data } = await apiClient.get<GithubUser>('/github/me')
+  return data
+}
+
+export async function disconnectGithub(): Promise<void> {
+  await apiClient.delete('/github/disconnect')
+}
+
+export async function fetchGithubRepos(params?: {
+  linkedOnly?: boolean
+  private?: boolean | null
+}): Promise<GithubRepo[]> {
+  const query: Record<string, boolean> = {}
+  if (params?.linkedOnly) {
+    query['linked-only'] = true
+  }
+  if (params?.private === true || params?.private === false) {
+    query.private = params.private
+  }
+  const { data } = await apiClient.get<GithubRepo[]>('/github/repos', { params: query })
+  return data
 }
