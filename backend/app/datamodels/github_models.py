@@ -25,25 +25,29 @@ class GithubUser(BaseModel):
     user_id: Annotated[str, Field()]
     github_user_id: Annotated[int, Field()]
     github_username: Annotated[str, Field()]
-    installation_id: Annotated[int, Field()]
-    user_access_token: Annotated[str, Field(validation_alias="encrypted_user_access_token")]
+    installation_id: Annotated[int|None, Field()]
+    user_access_token: Annotated[str|None, Field(validation_alias="encrypted_user_access_token")]
     # Since encrypted tokens are stored we have to ask field validators to use them
-    user_access_token_expiry: Annotated[AwareDatetime, Field()]
-    refresh_token: Annotated[str, Field(validation_alias="encrypted_refresh_token")]
-    refresh_token_expiry: Annotated[AwareDatetime, Field()]
+    user_access_token_expiry: Annotated[AwareDatetime|None, Field()]
+    refresh_token: Annotated[str|None, Field(validation_alias="encrypted_refresh_token")]
+    refresh_token_expiry: Annotated[AwareDatetime|None, Field()]
     status: Annotated[GithubConnectionStatus, Field()]
     created_at: Annotated[AwareDatetime, Field()]
     updated_at: Annotated[AwareDatetime, Field()]
 
     @field_validator("user_access_token", mode="before")
     @classmethod
-    def decryptAccessToken(cls, value:str):
-        return decrypt(value)
+    def decryptAccessToken(cls, value:str|None):
+        if value is not None:
+            return decrypt(value)
+        return None
 
     @field_validator("refresh_token", mode="before")
     @classmethod
-    def decryptRefreshToken(cls, value: str):
-        return decrypt(value)
+    def decryptRefreshToken(cls, value: str|None):
+        if value is not None:
+            return decrypt(value)
+        return None
 
 
 class GithubRepo(BaseModel):

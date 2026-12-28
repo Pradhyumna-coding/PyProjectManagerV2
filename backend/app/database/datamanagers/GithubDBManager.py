@@ -18,7 +18,7 @@ from app.datamodels.github_models import (
 )
 
 
-def addGithubUser(
+def addGithubUserConnection(
     db:  Session,
     res :dict,
     userId : str,
@@ -37,24 +37,47 @@ def addGithubUser(
     Raises:
         IntegrityError: If database error occurs
     """
-
+    existing  = db.scalar(select(GithubUserDb).where(GithubUserDb.user_id==userId))
     currentTime = nowUTC()
-    insertValues = {
-        "connection_id" : createUUID(),
-        "user_id" : userId,
-        "github_user_id" : userData["id"],
-        "github_username" : userData["login"],
-        "installation_id": installation_id,
-        "encrypted_user_access_token" : encrypt(res["access_token"]),
-        "user_access_token_expiry" : currentTime+timedelta(seconds=res["expires_in"]),
-        "encrypted_refresh_token" : encrypt(res["refresh_token"]),
-        "refresh_token_expiry" : currentTime+timedelta(seconds=res["refresh_token_expires_in"]),
-        "status":GithubConnectionStatus.ACTIVE,
-        "created_at" : currentTime,
-        "updated_at" : currentTime
-    }
+    if existing:
+        updateValues = {
+            "github_user_id": userData["id"],
+            "github_username": userData["login"],
+            "installation_id": installation_id,
+            "encrypted_user_access_token": encrypt(res["access_token"]),
+            "user_access_token_expiry": currentTime + timedelta(
+                seconds=res["expires_in"]
+            ),
+            "encrypted_refresh_token": encrypt(res["refresh_token"]),
+            "refresh_token_expiry": currentTime + timedelta(
+                seconds=res["refresh_token_expires_in"]
+            ),
+            "status": GithubConnectionStatus.ACTIVE,
+            "created_at": currentTime,
+            "updated_at": currentTime
+        }
+        stmt = (update(GithubUserDb)
+                .where(GithubUserDb.connection_id==existing.connection_id)
+                .values(**updateValues))
+    else:
 
-    stmt = insert(GithubUserDb).values(**insertValues)
+        insertValues = {
+            "connection_id" : createUUID(),
+            "user_id" : userId,
+            "github_user_id" : userData["id"],
+            "github_username" : userData["login"],
+            "installation_id": installation_id,
+            "encrypted_user_access_token" : encrypt(res["access_token"]),
+            "user_access_token_expiry" : currentTime+timedelta(seconds=res["expires_in"]),
+            "encrypted_refresh_token" : encrypt(res["refresh_token"]),
+            "refresh_token_expiry" : currentTime+timedelta(seconds=res["refresh_token_expires_in"]),
+            "status":GithubConnectionStatus.ACTIVE,
+            "created_at" : currentTime,
+            "updated_at" : currentTime
+        }
+
+        stmt = (insert(GithubUserDb).values(**insertValues))
+
     try:
         db.execute(stmt)
         db.commit()
@@ -100,6 +123,19 @@ def updateConnectionStatus(
     db.execute(stmt)
     db.commit()
 
+def deleteGithubUser(db:Session, connectionId:str):
+    """Delete the row of connection of the user in the database.\n
+    The existence of the connection must eb verifies separately
+
+    Args:
+        db: Database Session
+        connectionId: The primary key of connection in database
+    """
+
+    stmt = delete(GithubUserDb).where(GithubUserDb.connection_id==connectionId)
+    db.execute(stmt)
+    db.commit()
+
 def updateTokens(db:Session, res:dict, connectionId:str):
     """Update tokens and their expiry time
     res is the JSON result from user access toke api
@@ -115,6 +151,7 @@ def updateTokens(db:Session, res:dict, connectionId:str):
         "user_access_token_expiry" : currentTime+timedelta(seconds=res["expires_in"]),
         "encrypted_refresh_token" : encrypt(res["refresh_token"]),
         "refresh_token_expiry" : currentTime+timedelta(seconds=res["refresh_token_expires_in"]),
+        "status" : GithubConnectionStatus.ACTIVE
     }
 
     stmt = (update(GithubUserDb)
@@ -124,6 +161,8 @@ def updateTokens(db:Session, res:dict, connectionId:str):
     db.execute(stmt)
     db.commit()
 
+
+# Repos
 
 def getRepoByGithubId(db:Session, repoId:int):
     """Get repo details in database from its id
@@ -147,18 +186,21 @@ def getRepoByGithubId(db:Session, repoId:int):
 def syncRepoMetadata(
     db:Session,
     oldData: GithubRepoPy,
-    newData: dict
+    newData: dict,
+    commitDb = True
 ):
     """Sync details of a GitHub repo with the database.\n
     The existence of the repo in database must be verified separately
     and that data should be given here as oldData.\n
     This does not update commit related details of the repo, only updates metadata,
-    use a separate function to sync those details
+    use a separate function to sync those details.\n
+    If this function is being called in bulk sync then set commitDb to False and commit db later
 
     Args:
         db: Database session
         oldData: The old data in the database
         newData: The new data from GitHub API
+        commitDb: If the db should be committed after making the update
 
     Returns:
         datamodels.github_model.GithubRepo with all the new details
@@ -179,7 +221,8 @@ def syncRepoMetadata(
                 .values(**updateValues)
                 .returning(GithubRepoDb))
         updatedRepo = db.scalar(stmt)
-        db.commit()
+        if commitDb:
+            db.commit()
 
         return GithubRepoPy.model_validate(updatedRepo)
 
@@ -195,7 +238,7 @@ def syncReposMetadata(
     for repoData in reposData:
         repoDb = getRepoByGithubId(db, repoData["id"])
         if repoDb:
-            syncedRepos.append(syncRepoMetadata(db, repoDb, repoData))
+            syncedRepos.append(syncRepoMetadata(db, repoDb, repoData, commitDb=False))
         elif not linkedOnly:
             syncedRepos.append(
                 GithubRepoPy(
@@ -205,6 +248,7 @@ def syncReposMetadata(
                     default_branch=repoData["default_branch"]
                 )
             )
+    db.commit()
 
     return syncedRepos
 

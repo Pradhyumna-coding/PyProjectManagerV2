@@ -1,16 +1,20 @@
-from datetime import timedelta
-from fastapi import APIRouter, Query, Response,Path
-from requests.exceptions import HTTPError
+from app.core.config import FRONTEND_BASE_URL
+from fastapi.responses import RedirectResponse
+from fastapi import APIRouter
 from sqlalchemy.exc import IntegrityError
 
 from app.api.dependencies import *
 from app.core.config import GITHUB_APP_LINK
 from app.core.security import createAccessToken
-from app.database.datamanagers.GithubDBManager import addGithubUser, syncReposMetadata
+from app.database.datamanagers.GithubDBManager import (
+    addGithubUserConnection,
+    syncReposMetadata,
+    deleteGithubUser,
+)
 from app.github_services.github_auth import (
     getTokensFromCode,
     getGithubUserDetails,
-    getGithubRepos,
+    getGithubRepos, disconnectGithubUser,
 )
 
 router = APIRouter(tags=["github"])
@@ -69,54 +73,92 @@ def githubCallback(
         HTTPException HTTP_502_BAD_GATEWAY : If access tokens or user data cannot be found
         HTTPException HTTP_400_BAD_REQUEST : If database error occurred
     """
-    if not installation_id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Installation ID not found"
-        )
-
     try:
-        state_dict = decodeAccessToken(state)
-        user_id = state_dict["sub"]
-        if state_dict["purpose"]!="github_oauth":
+        if not installation_id:
             raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Invalid state found"
-        )
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Installation ID not found"
+            )
 
-    except:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Invalid state found"
-        )
+        try:
+            state_dict = decodeAccessToken(state)
+            user_id = state_dict["sub"]
+            if state_dict["purpose"]!="github_oauth":
+                raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Invalid state found"
+            )
+
+        except:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Invalid state found"
+            )
+
+        try:
+            res = getTokensFromCode(code)
+            userData = getGithubUserDetails(res["access_token"])
+        except:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="code is invalid"
+            )
+
+        try:
+            addGithubUserConnection(
+                db=db,
+                res=res,
+                userId=user_id,
+                installation_id=installation_id,
+                userData=userData
+            )
+        except IntegrityError:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Database error"
+            )
+    except HTTPException as e:
+        return RedirectResponse(url=f"{FRONTEND_BASE_URL}/settings?tab=integrations&github=error&reason={e.detail}")
+
+    return RedirectResponse(url=f"{FRONTEND_BASE_URL}/settings?tab=integrations&github=connected")
+
+
+@router.get("/github/me", response_model=GithubUser,
+    response_model_exclude={"user_access_token", "user_access_token_expiry", "refresh_token", "refresh_token_expiry"})
+def getGithubUser(
+    githubUser: GithubUserDependence
+):
+    return githubUser
+
+@router.delete("/github/disconnect", status_code=status.HTTP_204_NO_CONTENT)
+def disconnectGithubUserEndpoint(
+    db: DatabaseDependence,
+    githubUser: GithubUserDependence
+):
+    """Endpoint to remove the connection of user with GitHub
+
+    Args:
+        db: Injected Database Session
+        githubUser: Injected GitHub details of current user
+
+    Raises:
+        """
 
     try:
-        res = getTokensFromCode(code)
-        userData = getGithubUserDetails(res["access_token"])
-    except:
+        disconnectGithubUser(githubUser)
+    except: #TODO: Manage user revoking from github
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="code is invalid"
+            detail="Github sent invalid request"
         )
 
-    try:
-        addGithubUser(
-            db = db,
-            res=res,
-            userId = user_id,
-            installation_id = installation_id,
-            userData=userData
-        )
-    except IntegrityError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Database error"
-        )
+    deleteGithubUser(db, githubUser.connection_id)
+
 
 
 @router.get("/github/repos")
 def getGithubUserRepos(
-    db:Session,
+    db:DatabaseDependence,
     githubUser: GithubUserDependence,
     linkedOnly : Annotated[bool, Query(alias="linked-only")] = False,
     private: Annotated[bool|None, Query(alias="private")] = None,

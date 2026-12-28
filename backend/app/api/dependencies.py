@@ -172,8 +172,8 @@ def getCurrentGithubUser(db:DatabaseDependence,currentUser:CurrentActiveUserDepe
 
     # Check for expiry of user access tokens
     currentTime = nowUTC()
-    if githubUser.user_access_token_expiry-timedelta(minutes=5) > currentTime: # user token expired
-        if githubUser.refresh_token_expiry > currentTime: # refresh token has also expired needs re-login
+    if githubUser.user_access_token_expiry-timedelta(minutes=5) < currentTime: # user token expired
+        if githubUser.refresh_token_expiry < currentTime: # refresh token has also expired needs re-login
             updateConnectionStatus(
                 db,
                 GithubConnectionStatus.RECONNECT,
@@ -183,20 +183,19 @@ def getCurrentGithubUser(db:DatabaseDependence,currentUser:CurrentActiveUserDepe
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Current User's GitHub is Not linked"
             )
-        if githubUser.refresh_token_expiry-timedelta(hours=1) > currentTime: # refresh token will soon expire
-            try:
-                res = refreshTokens(githubUser.refresh_token)
-                updateTokens(db, res, githubUser.connection_id)
-                return getGithubUser(db, currentUser.user_id)
 
-            except: # We could have old tokens if too many requests were sent simultaneously
-                newUser = getGithubUser(db, currentUser.user_id)
-                if newUser.refresh_token!=githubUser.refresh_token:
-                    return newUser
-                raise HTTPException(
-                    status_code=status.HTTP_502_BAD_GATEWAY,
-                    detail="Github returned invalid result"
-                )
+        try:
+            res = refreshTokens(githubUser.refresh_token)
+            updateTokens(db, res, githubUser.connection_id)
+            return getGithubUser(db, currentUser.user_id)
+        except: # We could have old tokens if too many requests were sent simultaneously
+            newUser = getGithubUser(db, currentUser.user_id)
+            if newUser and newUser.refresh_token!=githubUser.refresh_token:
+                return newUser
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Github returned invalid result"
+            )
 
     return githubUser
 GithubUserDependence = Annotated[GithubUser, Depends(getCurrentGithubUser)]

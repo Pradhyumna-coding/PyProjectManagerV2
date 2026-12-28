@@ -16,7 +16,7 @@ class Task(Base):
     description:Mapped[str] = mapped_column(String(1000),nullable=False)
     assigned_to:Mapped[str] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"),nullable=True)
     created_at:Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    updated_at:Mapped[datetime] = mapped_column(DateTime(timezone=True), onupdate=nowUTC)
+    updated_at:Mapped[datetime] = mapped_column(DateTime(timezone=True), onupdate=nowUTC, default=nowUTC)
     created_by:Mapped[str] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"),nullable=True)
     priority:Mapped[TaskPriority] = mapped_column(Enum(TaskPriority),nullable=False)
     status:Mapped[TaskStatus] = mapped_column(Enum(TaskStatus),nullable=False)

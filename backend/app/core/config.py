@@ -27,14 +27,10 @@ HASHING_ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_TIME = 30
 """Time for which the access token remains active"""
 
-# Github
-GITHUB_APP_ID = os.getenv("GITHUB_APP_ID")
-GITHUB_CLIENT_ID = os.getenv("GITHUB_CLIENT_ID")
-GITHUB_CLIENT_SECRET = os.getenv("GITHUB_CLIENT_SECRET")
-GITHUB_APP_LINK = os.getenv("GITHUB_APP_LINK")
-GITHUB_OAUTH_ENCRYPTION_KEY = os.getenv("GITHUB_OAUTH_ENCRYPTION_KEY")
+# Frontend
+FRONTEND_BASE_URL = "http://localhost:5173"
 
-#Database
+# Database
 DATABASE_URL = "sqlite:///./manager.db"
 
 # Folders
@@ -45,3 +41,12 @@ BASE_PROJECTS_FOLDER:Path = STORAGE_FOLDER / "projects"
 
 BASE_USERS_FOLDER.mkdir(parents=True, exist_ok=True)
 BASE_PROJECTS_FOLDER.mkdir(parents=True, exist_ok=True)
+
+# Github
+GITHUB_APP_ID = os.getenv("GITHUB_APP_ID")
+GITHUB_CLIENT_ID = os.getenv("GITHUB_CLIENT_ID")
+GITHUB_CLIENT_SECRET = os.getenv("GITHUB_CLIENT_SECRET")
+GITHUB_APP_LINK = os.getenv("GITHUB_APP_LINK")
+GITHUB_OAUTH_ENCRYPTION_KEY = os.getenv("GITHUB_OAUTH_ENCRYPTION_KEY")
+GITHUB_PRIVATE_KEY_PATH = os.getenv("GITHUB_PRIVATE_KEY_PATH")
+GITHUB_APP_PRIVATE_KEY = (BASE_FOLDER / GITHUB_PRIVATE_KEY_PATH).read_text()

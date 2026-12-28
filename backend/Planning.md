@@ -36,7 +36,7 @@ PyProjectManager/
     │   ├── tasks.py
     │   ├── git_http.py
     │   ├── github_user.py
-            - /github/connect, /github/callback
+            - /github/connect, /github/callback, /github/me, /github/disconnect
             - /github/repos
     │   └── github_project.py
             - /github/clone, /project/{projectSlug}/github/link

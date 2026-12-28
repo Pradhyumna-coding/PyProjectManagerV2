@@ -4,8 +4,14 @@ import jwt
 from pwdlib import PasswordHash
 from pydantic import BaseModel
 from cryptography.fernet import Fernet
+import time
 
-from app.core.config import SECRET_KEY, HASHING_ALGORITHM, GITHUB_OAUTH_ENCRYPTION_KEY
+from app.core.config import (
+    SECRET_KEY,
+    HASHING_ALGORITHM,
+    GITHUB_OAUTH_ENCRYPTION_KEY,
+    GITHUB_CLIENT_ID, GITHUB_APP_PRIVATE_KEY,
+)
 
 password_hash = PasswordHash.recommended()
 
@@ -54,9 +60,26 @@ def createAccessToken(
     Returns:
         Encoded JWT Token which uses given data, expiring time along with `SECRET_KEY`, `HASHING_ALGORITHM`
     """
-    data.update({"exp": datetime.now(timezone.utc) + expires_delta})
+    to_encode = data.copy()
+    to_encode.update({"exp": datetime.now(timezone.utc) + expires_delta})
 
-    return jwt.encode(data, key=SECRET_KEY, algorithm=HASHING_ALGORITHM)
+    return jwt.encode(to_encode, key=SECRET_KEY, algorithm=HASHING_ALGORITHM)
+
+def generateGithubAppJwt():
+    """Generate a specific JWT token required by GitHub for uninstalling an app.\n
+    The format is as per specified in GitHub docs
+
+    Returns:
+        A str JWT token signed with this app's private key and encrypted with RS256
+    """
+    now = int(time.time())
+    to_encode = {
+        "iat" : now-60,
+        "exp" : now + 540, # To manage clock difference
+        "iss": GITHUB_CLIENT_ID
+    }
+
+    return jwt.encode(to_encode, key=GITHUB_APP_PRIVATE_KEY, algorithm="RS256")
 
 def decodeAccessToken(token):
     """Decodes given JWT token
