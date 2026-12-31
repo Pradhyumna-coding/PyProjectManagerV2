@@ -4,19 +4,22 @@ from fastapi import APIRouter, Body, HTTPException, Path, Query, status
 from sqlalchemy.exc import IntegrityError
 
 from app.api.dependencies import (
-    CurrentActiveUserDependence,
     DatabaseDependence,
-    ProjectDependence,
-    UserProjectAccessDependence, checkTaskAccessDependence,
 )
-from app.database.database import (
-    createTask,
-    deleteTask,
+from app.api.dependencymanagers.ProjectDependencies import (
+    ProjectDependence,
+    UserProjectAccessDependence,
+)
+from app.api.dependencymanagers.UserDependencies import CurrentActiveUserDependence
+from app.api.dependencymanagers.TaskDependencies import checkTaskAccessDependence
+from app.database.datamanagers.TaskDBManager import (
     getTaskById,
     getTasks,
-    modifyTask, getUserByName,
+    createTask,
+    modifyTask, deleteTask,
 )
-from app.datamodels.tasks import Task, TaskCreate, TaskModify, TaskPriority, TaskStatus
+from app.database.datamanagers.UserDBManager import getUserByName
+from app.datamodels.task import Task, TaskCreate, TaskModify, TaskPriority, TaskStatus
 
 router = APIRouter(tags=["tasks"])
 

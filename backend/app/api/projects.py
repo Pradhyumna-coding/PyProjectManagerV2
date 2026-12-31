@@ -6,21 +6,22 @@ from sqlalchemy.exc import IntegrityError
 from typing_extensions import Literal
 
 from app.api.dependencies import (
-    CurrentActiveUserDependence,
     DatabaseDependence,
-    UserProjectAccessDependence,
-    ProjectDependence,
-    repoPath,
 )
-from app.database.database import (
-    createProject,
-    deleteProjectDb,
+from app.api.dependencymanagers.ProjectDependencies import (
+    ProjectDependence,
+    UserProjectAccessDependence,
+)
+from app.api.dependencymanagers.UserDependencies import CurrentActiveUserDependence
+from app.api.dependencymanagers.GitDependencies import repoPath
+from app.database.datamanagers.ProjectDBManager import (
     getProjectBySlug,
-    modifyProject,
+    getProjectById,
+    getProjectIds, createProject, modifyProject, deleteProjectDb,
+)
+from app.database.datamanagers.TeamDBManager import (
     getTeamRole,
     getTeamBySlug,
-    getProjectIds,
-    getProjectById,
     getTeamIdsUser,
 )
 from app.datamodels.project import *

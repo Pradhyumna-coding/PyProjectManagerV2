@@ -1,5 +1,6 @@
 export interface GitBranch {
   branch_name: string
+  is_local: boolean
 }
 
 export interface GitTreeEntry {

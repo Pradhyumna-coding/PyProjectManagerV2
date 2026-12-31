@@ -1,14 +1,32 @@
-from fastapi import APIRouter, Body, Query
+from sqlite3 import IntegrityError
+
+from fastapi import APIRouter, Body, HTTPException, Query, Path
+from starlette import status
 
 from app.api.dependencies import *
-from app.database.database import *
+from app.api.dependencymanagers.TeamDependencies import (
+    TeamDependence,
+    TeamAccessDependence, TeamLeadDependence,
+)
+from app.api.dependencymanagers.UserDependencies import CurrentActiveUserDependence
+from app.database.datamanagers.TeamDBManager import (
+    getTeamRole,
+    getTeamById,
+    getTeamMemberDb,
+    getTeamMembersDb,
+    getTeamIdsUser,
+    createTeamDb,
+    addMemberDb,
+    patchTeamDb, updateTeamLead, patchTeamMemberDb, deleteTeamDb, deleteTeamMemberDb,
+)
+from app.database.datamanagers.UserDBManager import getUserById, getUserByName
 from app.datamodels.team import (
     TeamCreate,
     TeamMembersAdd,
     TeamInfo,
     TeamMembersInfo,
     TeamMemberUpdate,
-    TeamUpdate,
+    TeamUpdate, TeamRole,
 )
 
 router = APIRouter(tags=["teams"])

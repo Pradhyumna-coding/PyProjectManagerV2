@@ -25,7 +25,11 @@ apiClient.interceptors.response.use(
   (error: AxiosError) => {
     if (error.response?.status === 401) {
       const url = error.config?.url ?? ''
-      const isAuthAttempt = url.includes('/token') || url.includes('/users/signup') || url.includes('/users/me/password')
+      const isAuthAttempt =
+        url.includes('/token') ||
+        url.includes('/users/signup') ||
+        url.includes('/users/me/password') ||
+        url.includes('/github/')
       if (!isAuthAttempt && localStorage.getItem(TOKEN_STORAGE_KEY)) {
         localStorage.removeItem(TOKEN_STORAGE_KEY)
         window.dispatchEvent(new CustomEvent('ppm:unauthorized'))

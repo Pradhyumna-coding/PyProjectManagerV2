@@ -1,5 +1,7 @@
+export type ProjectFolderItemType = 'github_linked' | 'unlinked' | 'internal'
+
 export interface InternalFolderItem {
-  type: 'internal'
+  type: ProjectFolderItemType
   project_id: string
   project_slug: string
   project_name: string

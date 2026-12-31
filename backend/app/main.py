@@ -9,13 +9,16 @@ from app.api.projects import router as project_router
 from app.api.project_git import router as project_git_router
 from app.api.git_http import router as git_router
 from app.api.tasks import router as task_router
-from app.api.dependencies import getCurrentActiveUser
+from app.api.github_user import router as github_auth_router
+from app.api.github_project import router as github_project_router
+
+from app.api.dependencymanagers.UserDependencies import getCurrentActiveUser
 from app.database.database import getDb
 from app.database.dataschemas.user import User as UserDb
 from app.database.dataschemas.team import Team as TeamDb
 from app.database.dataschemas.project import Project as ProjectDb
 from app.database.dataschemas.task import Task as TaskDb
-from app.datamodels.tasks import TaskStatus
+from app.datamodels.task import TaskStatus
 
 
 app = FastAPI(
@@ -63,3 +66,5 @@ app.include_router(project_router)
 app.include_router(project_git_router)
 app.include_router(git_router)
 app.include_router(task_router)
+app.include_router(github_auth_router)
+app.include_router(github_project_router)

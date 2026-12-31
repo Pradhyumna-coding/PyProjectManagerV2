@@ -8,6 +8,7 @@ from app.database.dataschemas.project import Project
 from app.database.dataschemas.user import User
 from app.database.dataschemas.task import Task
 from app.database.dataschemas.team import Team, Team_Member
+from app.database.dataschemas.github import GithubRepo, GithubUser
 
 
 # this is the Alembic Config object, which provides

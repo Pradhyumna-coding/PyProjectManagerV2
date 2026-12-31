@@ -1,14 +1,11 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from sqlalchemy import Boolean, DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
- 
+
+from app.core.util import nowUTC
 from app.database.dataschemas.base import Base
- 
- 
-def _utcnow() -> datetime:
-    """Return the current UTC time (used for created_at / updated_at)."""
-    return datetime.now(timezone.utc)
- 
+
+
 class Project(Base):
     
  
@@ -34,5 +31,5 @@ class Project(Base):
         DateTime(timezone=True), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+        DateTime(timezone=True), default=nowUTC, onupdate=nowUTC, nullable=False
     ) 

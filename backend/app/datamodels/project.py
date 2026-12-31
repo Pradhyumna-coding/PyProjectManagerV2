@@ -1,7 +1,7 @@
 from typing import Annotated
 from pydantic import BaseModel, AwareDatetime, StringConstraints, model_validator, Field, BeforeValidator, ConfigDict
 
-from app.core.config import ensure_utc
+from app.core.util import ensure_utc
 from app.core.security import createUUID
 
 # Trimmed, 1-100 chars, letters/digits/space/dot/dash/underscore only.
@@ -42,7 +42,7 @@ class ProjectBase(BaseModel):
  
 class ProjectCreate(ProjectBase):
     """Request body for POST /projects/createProject."""
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
     project_id: Annotated[str, Field(default_factory=createUUID)]
     default_branch : Annotated[str, Field(max_length=100)] = "main"

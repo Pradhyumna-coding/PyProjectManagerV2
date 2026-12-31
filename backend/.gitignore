@@ -3,7 +3,9 @@
 
 __pycache__/
 /storage
+/secrets
 .code/
 .idea/
 
+*.pem
 *.db

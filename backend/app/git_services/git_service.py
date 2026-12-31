@@ -6,7 +6,7 @@ from fastapi import status
 from contextlib import contextmanager
 
 from app.datamodels.git_models import (
-    GitBranch, GitTreeEntry, GitTreeLayer,
+    GitBranch, GitTreeEntry, GitTreeLayer, GitCommit,
 )
 
 MAX_FILE_SIZE = 1 * 1024 * 1024  # 1 MB file limit while returning file blob
@@ -44,16 +44,21 @@ def initRepo(path:Path, initialBranch="main"):
         )
     repo.set_head(f"refs/heads/{initialBranch}")
 
-def getBranches(repo:Repository):
+def getBranches(repo:Repository, localOnly):
     """Returns a list of branches in repo
     
     Args:
+        localOnly: Give repos that are local only
         repo: Repository of which branches should be returned
         
     Returns:
         list[GitBranch] containing name of all branches
     """
-    return [GitBranch(branch_name=branch) for branch in list(repo.branches)]
+    branches = [GitBranch(branch_name=branch, is_local=True) for branch in list(repo.branches.local)]
+    if not localOnly:
+        branches+= [GitBranch(branch_name=branch, is_local=False) for branch in list(repo.branches.remote)]
+
+    return branches
 
 def getFileBlob(
     repo:Repository,
@@ -155,3 +160,44 @@ def getRepoTreeLayer(
         path=internalTreePath,
         entries=entries
     )
+
+
+def getBranchHeadCommit(
+    repo: Repository,
+    branch:str
+):
+    """Get the HEAD commit details of given branch
+
+    Args:
+        repo: Git Repository
+        branch: The branch whose head commit should be returned
+
+    Returns:
+        GitCommit model containing details of the commit
+
+    Raises:
+        GitError: If the branch or commit does not exist
+    """
+    commit = repo.revparse_single(branch)
+
+    return GitCommit.model_validate(commit)
+
+def getCommitById(
+    repo: Repository,
+    commitSha : str
+):
+    """Get commit details of given commit sha
+
+    Args:
+        repo: Git Repository
+        commitSha: The commit sha of commit to return
+
+    Returns:
+        GitCommit model containing details of the commit
+
+    Raises:
+        GitError: If the branch or commit does not exist
+    """
+    commit = repo.revparse_single(commitSha)
+
+    return GitCommit.model_validate(commit)

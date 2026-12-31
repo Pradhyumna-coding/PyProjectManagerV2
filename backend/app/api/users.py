@@ -1,11 +1,22 @@
-from typing import Annotated, Any
-from fastapi import APIRouter, HTTPException, status, Body, Path, Query
 import json
+from fastapi import APIRouter, Body, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
+from starlette import status
+from typing import Any
 
-from ..datamodels.user import UserModify,User, PasswordChange
-from ..database.database import *
-from ..core.config import *
-from .dependencies import *
+from app.api.dependencies import *
+from app.api.dependencymanagers.UserDependencies import CurrentActiveUserDependence
+from app.core.config import *
+from app.core.security import verifyPassword
+from app.database.datamanagers.UserDBManager import (
+    changeUserPassword,
+    getUsers,
+    modifyUser,
+    disableUser,
+    getUserHashedPassword,
+    getUserById, getUserByName,
+)
+from app.datamodels.user import UserModify, PasswordChange, User
 
 router = APIRouter(tags=['user'])
 
@@ -51,7 +62,7 @@ def getUserId(
         User model containing all details of the user
         
     Raises:
-        HTTPException : With 404 error if user does not exists or user is disabled
+        HTTPException : With 404 error if user does not exist or user is disabled
     """
 
     userGet = getUserById(db, user_id)
@@ -134,6 +145,7 @@ def patchUser(
     """User patches his own details. This cannot be used to modify other users details
     
     Args:
+        modifiedUser: New details of the user
         user_id : Current User's user_id
         currentUser : Injected Current User by token
         db : Injected Database Session
@@ -170,7 +182,7 @@ def deleteUserEndpoint(
     currentUser:CurrentActiveUserDependence, 
     db: DatabaseDependence
     ):
-    """Deleting the user by disabling him without removing their detials from database
+    """Deleting the user by disabling him without removing their details from database
 
     Args:
         user_id : Current User's user_id
@@ -189,6 +201,8 @@ def deleteUserEndpoint(
         )
 
     disableUser(db, currentUser)
+    #TODO: When disabled remove their GitHub connections if any since that has to be update to GitHub
+    # not just our database
 
 #TODO : Manage enabling user
 
@@ -202,10 +216,10 @@ def getFolderStructure(
     currentUser:CurrentActiveUserDependence
     ):
     """Get the entire folder structure of the given user
-    Returns the entire json file containing the folders and links the user has created
+    Returns the entire JSON file containing the folders and links the user has created
 
     Args:
-        user_id : user_id of the user whoose Folder structure is required
+        user_id : user_id of the user whose Folder structure is required
         currentUser : Injected Current User by token
 
     Returns:
@@ -238,9 +252,9 @@ def putFolderStructure(
     """Change the entire folder structure of the given user
 
     Args:
-        user_id : user_id of the user whoose Folder structure is to be changed
+        user_id : user_id of the user whose Folder structure is to be changed
         currentUser : Injected Current User by token
-        structure : New structure in Json format
+        structure : New structure in JSON format
 
     Raises:
         HTTPException : 403 error if current user tries to access different users folders

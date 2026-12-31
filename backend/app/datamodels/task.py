@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field, AwareDatetime, BeforeValidator, ConfigDic
 from typing import Annotated
 from enum import Enum
 
-from app.core.config import ensure_utc
+from app.core.util import ensure_utc
 from app.core.security import createUUID
 
 class TaskStatus(str,Enum):

@@ -1,17 +1,20 @@
-PyProjectManagerV2 with frontend and backend
+# PyProjectManagerV2
 
-# How to run
+Self-hosted Git project manager with teams, tasks, virtual workspace folders, and **GitHub App integration** (OAuth connect, browse & clone repos, link/upload existing projects, fetch & sync).
 
-Follow steps in `backend/README.md` to set up backend and `frontend/README.md` to set up frontend.
+## How to Run
 
-If done start backend by running the following in `backend` folder:
-```
-> uv run uvicorn app.main:app
-```
-Open separate terminal and run the following in `frontend` folder:
-```
-> pnpm dev
-```
-You can use `npm` instead also if required.
+Follow `backend/README.md` to set up the backend (including `.env` and GitHub App settings) and `frontend/README.md` to set up the frontend.
 
-Open http://localhost:5173/ and the app is ready for you!!
+Start the backend inside `backend/`:
+```powershell
+uv run uvicorn app.main:app
+```
+
+Open a separate terminal and start the frontend inside `frontend/`:
+```powershell
+pnpm dev
+```
+*(You can also use `npm run dev`.)*
+
+Open **http://localhost:5173/** (use `localhost`, not `127.0.0.1`, so GitHub OAuth cookies match the callback URI).

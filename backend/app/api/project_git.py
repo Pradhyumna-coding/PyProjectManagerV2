@@ -2,10 +2,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Response, Path, Query
 
-from app.api.dependencies import (
-    ProjectDependence,
-    RepositoryDependence, RepoTreeDependence,
+from app.api.dependencymanagers.GitDependencies import (
+    RepositoryDependence,
+    RepoTreeDependence,
 )
+from app.api.dependencymanagers.ProjectDependencies import ProjectDependence
 from app.datamodels.git_models import (
     GitBranch
 )
@@ -19,17 +20,19 @@ router = APIRouter(prefix="/projects/{projectSlug}", tags=["projects_git"])
 
 @router.get("/branches", response_model=list[GitBranch])
 def getBranchesEndpoint(
-    repo : RepositoryDependence
+    repo : RepositoryDependence,
+    localOnly : Annotated[bool, Query(alias="local-only")] = False
     ):
     """Endpoint to get branches of a project
 
     Args:
+        localOnly: Whether to return only local branches
         repo: Injected Repo from storage
 
     Returns:
         list[GitBranch] containing all branches in the repo of the project
     """
-    return getBranches(repo)
+    return getBranches(repo, localOnly)
 
 @router.get("/tree/file/{internalTreePath:path}")
 def getFileBlobEndpoint(
