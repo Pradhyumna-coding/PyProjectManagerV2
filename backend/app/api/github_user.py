@@ -2,6 +2,8 @@ from datetime import timedelta
 
 from starlette import status
 
+from app.api.dependencymanagers.GithubDependencies import GithubUserDependence
+from app.api.dependencymanagers.UserDependencies import CurrentActiveUserDependence
 from app.core.config import FRONTEND_BASE_URL
 from fastapi.responses import RedirectResponse
 from fastapi import APIRouter, Response, Cookie, Query, HTTPException, Path
@@ -15,7 +17,7 @@ from app.database.datamanagers.GithubDBManager import (
     syncReposMetadata,
     deleteGithubUser, getRepoByGithubIdDb, syncRepoMetadata,
 )
-from app.datamodels.github_models import GithubRepoLinkless
+from app.datamodels.github_models import GithubRepoLinkless, GithubUser
 from app.github_services.github_auth import (
     getTokensFromCode,
     getGithubUserDetails,

@@ -3,9 +3,8 @@ from sqlalchemy import select, insert, update, delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.config import ensure_utc
 from app.core.security import createUUID, encrypt
-from app.core.util import nowUTC
+from app.core.util import nowUTC, ensure_utc
 from app.database.dataschemas.github import (
     GithubUser as GithubUserDb,
     GithubRepo as GithubRepoDb,

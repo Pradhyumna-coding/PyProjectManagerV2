@@ -1,5 +1,12 @@
 import { apiClient } from './client'
-import type { GithubConnectResponse, GithubRepo, GithubUser } from '../types/github'
+import type {
+  GithubConnectResponse,
+  GithubRepo,
+  GithubRepoAdd,
+  GithubRepoSafe,
+  GithubUser,
+} from '../types/github'
+import type { ProjectRead } from '../types/project'
 
 export function isGitHubIntegrationEnabled(): boolean {
   return true
@@ -34,4 +41,53 @@ export async function fetchGithubRepos(params?: {
   }
   const { data } = await apiClient.get<GithubRepo[]>('/github/repos', { params: query })
   return data
+}
+
+export async function fetchGithubRepoById(repoId: number): Promise<GithubRepo> {
+  const { data } = await apiClient.get<GithubRepo>(`/github/repos/${repoId}`)
+  return data
+}
+
+export async function cloneGithubRepo(repoId: number): Promise<ProjectRead> {
+  const { data } = await apiClient.post<ProjectRead>(`/github/repos/${repoId}/clone`)
+  return data
+}
+
+export async function fetchProjectGithubLink(projectSlug: string): Promise<GithubRepoSafe> {
+  const { data } = await apiClient.get<GithubRepoSafe>(`/projects/${projectSlug}/github`)
+  return data
+}
+
+export async function linkGithubRepo(
+  projectSlug: string,
+  payload: GithubRepoAdd,
+): Promise<GithubRepoSafe> {
+  const { data } = await apiClient.post<GithubRepoSafe>(`/projects/${projectSlug}/github/link`, payload)
+  return data
+}
+
+export async function uploadProjectToGithub(
+  projectSlug: string,
+  isPrivate: boolean,
+): Promise<GithubRepoSafe> {
+  const { data } = await apiClient.post<GithubRepoSafe>(
+    `/projects/${projectSlug}/github/upload`,
+    null,
+    { params: { private: isPrivate } },
+  )
+  return data
+}
+
+export async function fetchGithubProject(projectSlug: string): Promise<GithubRepoSafe> {
+  const { data } = await apiClient.post<GithubRepoSafe>(`/projects/${projectSlug}/github/fetch`)
+  return data
+}
+
+export async function syncGithubProject(projectSlug: string): Promise<GithubRepoSafe> {
+  const { data } = await apiClient.post<GithubRepoSafe>(`/projects/${projectSlug}/github/sync`)
+  return data
+}
+
+export async function unlinkGithubProject(projectSlug: string): Promise<void> {
+  await apiClient.delete(`/projects/${projectSlug}/github`)
 }

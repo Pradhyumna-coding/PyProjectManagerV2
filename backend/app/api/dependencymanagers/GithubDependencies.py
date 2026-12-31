@@ -1,18 +1,23 @@
-from fastapi import HTTPException
+from typing import Annotated
+
+from fastapi import HTTPException, Depends
 from starlette import status
 
 from app.api.dependencies import (
     DatabaseDependence,
-    CurrentActiveUserDependence,
-    ProjectDependence, UserProjectAccessDependence, GithubRepoLinkDependence,
 )
+from app.api.dependencymanagers.ProjectDependencies import (
+    ProjectDependence,
+    UserProjectAccessDependence,
+)
+from app.api.dependencymanagers.UserDependencies import CurrentActiveUserDependence
 from app.core.util import nowUTC
 from app.database.datamanagers.GithubDBManager import (
     getGithubUserDb,
     updateConnectionStatus, updateTokens, getRepoByProjectIdDb,
 )
 from app.database.datamanagers.UserDBManager import getUserById
-from app.datamodels.github_models import GithubConnectionStatus
+from app.datamodels.github_models import GithubConnectionStatus, GithubUser, GithubRepo
 from app.datamodels.team import TeamRole
 from app.github_services.github_auth import refreshTokens
 
@@ -108,6 +113,8 @@ def getProjectGithubLink(
     return repoLink
 
 
+GithubRepoLinkDependence = Annotated[GithubRepo, Depends(getProjectGithubLink)]
+"""Dependency to get current user's Github details stored in the database"""
 
 def getProjectLeadGithubUser(
     db: DatabaseDependence,
@@ -134,3 +141,11 @@ def getProjectLeadGithubUser(
         raise
 
     return leadGithubUser
+
+
+GithubUserDependence = Annotated[GithubUser, Depends(getCurrentGithubUser)]
+"""Dependency to get Github user details of Lead of a team"""
+
+GithubProjectLeadDependence = Annotated[GithubUser, Depends(getProjectLeadGithubUser)]
+"""Dependency to get project link with GitHub repo.\n
+Only Allows LEAD and CONTRIBUTOR to access"""

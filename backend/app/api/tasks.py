@@ -4,11 +4,13 @@ from fastapi import APIRouter, Body, HTTPException, Path, Query, status
 from sqlalchemy.exc import IntegrityError
 
 from app.api.dependencies import (
-    CurrentActiveUserDependence,
     DatabaseDependence,
+)
+from app.api.dependencymanagers.ProjectDependencies import (
     ProjectDependence,
     UserProjectAccessDependence,
 )
+from app.api.dependencymanagers.UserDependencies import CurrentActiveUserDependence
 from app.api.dependencymanagers.TaskDependencies import checkTaskAccessDependence
 from app.database.datamanagers.TaskDBManager import (
     getTaskById,

@@ -3,7 +3,16 @@ from sqlalchemy.exc import IntegrityError
 from starlette import status
 
 from app.api.dependencies import *
-from app.api.dependencymanagers.GitDependencies import repoPath
+from app.api.dependencymanagers.GitDependencies import repoPath, RepositoryDependence
+from app.api.dependencymanagers.GithubDependencies import (
+    GithubUserDependence,
+    GithubProjectLeadDependence, GithubRepoLinkDependence,
+)
+from app.api.dependencymanagers.ProjectDependencies import (
+    ProjectDependence,
+    UserProjectAccessDependence,
+)
+from app.api.dependencymanagers.UserDependencies import CurrentActiveUserDependence
 from app.api.projects import makeSlug, createProjectEndpoint, deleteProjectEndpoint
 from app.core.security import createUUID
 from app.core.util import nowUTC
@@ -15,9 +24,10 @@ from app.database.datamanagers.GithubDBManager import (
 from app.database.datamanagers.ProjectDBManager import deleteProjectDb
 from app.datamodels.github_models import (
     GithubRepo,
-    GithubSyncStatus, GithubRepoAdd, GithubRepoSafe,
+    GithubSyncStatus, GithubRepoAdd, GithubRepoSafe, GithubUser,
 )
-from app.datamodels.project import ProjectCreate
+from app.datamodels.project import ProjectCreate, ProjectRead
+from app.datamodels.team import TeamRole
 from app.git_services.git_service import getBranchHeadCommit, getRepo
 from app.github_services.github_repo_manager import (
     getGithubRepoById,
@@ -29,7 +39,6 @@ from app.github_services.github_syncer import (
     calcDiff,
     GITHUB_REMOTE,
     DEFAULT_REF,
-    REMOTE_REF,
     REMOTE_TRACKING_REF,
     fetchGithub,
     pushGithub,

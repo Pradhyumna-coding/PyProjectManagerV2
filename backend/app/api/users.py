@@ -5,6 +5,7 @@ from starlette import status
 from typing import Any
 
 from app.api.dependencies import *
+from app.api.dependencymanagers.UserDependencies import CurrentActiveUserDependence
 from app.core.config import *
 from app.core.security import verifyPassword
 from app.database.datamanagers.UserDBManager import (
@@ -15,7 +16,7 @@ from app.database.datamanagers.UserDBManager import (
     getUserHashedPassword,
     getUserById, getUserByName,
 )
-from app.datamodels.user import UserModify, PasswordChange
+from app.datamodels.user import UserModify, PasswordChange, User
 
 router = APIRouter(tags=['user'])
 

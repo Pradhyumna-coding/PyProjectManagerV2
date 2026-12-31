@@ -8,7 +8,6 @@ from typing import Annotated
 
 from app.api.dependencies import (
     DatabaseDependence,
-    CurrentUserDependence,
 )
 from app.core.security import verifyPassword, decodeAccessToken, TokenData
 from app.database.datamanagers.UserDBManager import (
@@ -16,6 +15,7 @@ from app.database.datamanagers.UserDBManager import (
     getUserHashedPassword,
     getUserById,
 )
+from app.datamodels.user import User
 
 
 def authenticateUser(db, username, password):
@@ -99,6 +99,9 @@ def getCurrentUser(token:Annotated[str, Depends(oauth2_scheme)],
     return user
 
 
+CurrentUserDependence = Annotated[User, Depends(getCurrentUser)]
+"""Dependency Injection for injection the User from OAuth2 token"""
+
 def getCurrentActiveUser(user:CurrentUserDependence):
     """Function to get the user who sent the request from JWT token adn making sure he is active
     Uses getCurrentUser but just makes sure user is not disabled
@@ -116,3 +119,7 @@ def getCurrentActiveUser(user:CurrentUserDependence):
     if user.disabled:
         raise HTTPException(status_code=400, detail="Inactive User")
     return user
+
+
+CurrentActiveUserDependence = Annotated[User,Depends(getCurrentActiveUser)]
+"""Dependency Injection for injection the User from OAuth2 token only if he is active"""

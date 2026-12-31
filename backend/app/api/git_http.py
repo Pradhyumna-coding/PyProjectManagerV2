@@ -8,9 +8,15 @@ from fastapi import APIRouter, Query, Response, HTTPException
 
 from app.api.dependencies import *
 from app.api.dependencymanagers.GitDependencies import getGitUser
-from app.api.dependencymanagers.ProjectDependencies import getUserProjectAccess
+from app.api.dependencymanagers.ProjectDependencies import (
+    getUserProjectAccess,
+    ProjectDependence,
+)
 from app.core.config import BASE_PROJECTS_FOLDER
 from app.database.datamanagers.ProjectDBManager import updateProjectUpdateTime
+from app.datamodels.project import ProjectRead
+from app.datamodels.team import TeamRole
+from app.datamodels.user import User
 
 router = APIRouter(tags=["git"])
 

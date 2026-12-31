@@ -1,20 +1,23 @@
 from pathlib import Path as FilePath
 
-from pygit2 import GitError
+from pygit2 import GitError, Repository, Tree
 from typing import Annotated
 
-from fastapi import HTTPException, Query
+from fastapi import HTTPException, Query, Depends
 from fastapi.security import HTTPBasic
 from starlette import status
 from starlette.requests import Request
 
 from app.api.dependencies import (
     DatabaseDependence,
+)
+from app.api.dependencymanagers.ProjectDependencies import (
     ProjectDependence,
-    UserProjectAccessDependence, RepositoryDependence,
+    UserProjectAccessDependence,
 )
 from app.api.dependencymanagers.UserDependencies import authenticateUser
 from app.core.config import BASE_PROJECTS_FOLDER
+from app.datamodels.user import User
 from app.git_services.git_service import getRepo
 
 httpSecurity =  HTTPBasic(auto_error=False)
@@ -75,6 +78,9 @@ def getRepoFromSlug(
         yield repo
 
 
+RepositoryDependence = Annotated[Repository, Depends(getRepoFromSlug)]
+"""Dependency Injection for Injecting user from Git header"""
+
 def getRepoTree(
     project: ProjectDependence,
     repo : RepositoryDependence,
@@ -102,3 +108,10 @@ def getRepoTree(
         )
 
     return commit.tree
+
+
+CurrentGitUserDependence = Annotated[User, Depends(getGitUser)]
+"""Returns git repo in storage/projects of project from project slug"""
+
+RepoTreeDependence = Annotated[Tree, Depends(getRepoTree)]
+"""Returns root tree of repo with given branch or commit"""

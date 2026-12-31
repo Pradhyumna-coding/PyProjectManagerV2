@@ -114,7 +114,8 @@ export function ProjectInfoPane({ project, ownerLabel, mode, branches }: Project
     )
   }
 
-  const branchOptions = branches.map((b) => ({
+  const localBranches = branches.filter((b) => b.is_local)
+  const branchOptions = localBranches.map((b) => ({
     value: b.branch_name,
     label: b.branch_name,
     icon: <GitBranch size={12} style={{ color: 'var(--text-muted)' }} />,
@@ -158,7 +159,7 @@ export function ProjectInfoPane({ project, ownerLabel, mode, branches }: Project
       </button>
 
       {/* Default branch change with confirmation */}
-      {branches.length > 0 && (
+      {localBranches.length > 0 && (
         <>
           <div className="divider" />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>

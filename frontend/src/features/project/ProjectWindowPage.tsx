@@ -19,6 +19,7 @@ import { fetchFileBlob, fetchProjectBranches, getCloneUrl } from '../../api/git'
 import { fetchProject, fetchProjects } from '../../api/projects'
 import { fetchTeams, fetchTeamMembers } from '../../api/teams'
 import { StatusBar } from '../../components/ide/StatusBar'
+import { GitHubIcon } from '../../components/ui/GitHubIcon'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { useUsersCache } from '../../hooks/useUsersCache'
@@ -27,11 +28,12 @@ import { formatBytes, truncateFileName } from '../../utils/format'
 import { detectLanguage, isMarkdownFile } from '../../utils/language'
 import { CodeViewer } from './CodeViewer'
 import { MarkdownPreview } from './MarkdownPreview'
+import { ProjectGitHubPane } from './ProjectGitHubPane'
 import { ProjectInfoPane } from './ProjectInfoPane'
 import { RepoFileTree } from './RepoFileTree'
 import { TasksPane } from './TasksPane'
 
-type LeftTab = 'files' | 'branches' | 'info' | 'settings'
+type LeftTab = 'files' | 'branches' | 'github' | 'info' | 'settings'
 
 export function ProjectWindowPage() {
   const { projectSlug = '' } = useParams()
@@ -102,6 +104,25 @@ export function ProjectWindowPage() {
     memberUsersCache.forEach((u, id) => map.set(id, u))
     return Array.from(map.values())
   }, [currentUser, memberUsersCache])
+
+  const userProjectRole = useMemo<'lead' | 'contributor' | 'reader'>(() => {
+    if (!project || !currentUser) return 'reader'
+    if (project.owner_user_id) {
+      return project.owner_user_id === currentUser.user_id ? 'lead' : 'reader'
+    }
+    const member = teamMembers.find((m) => m.user_id === currentUser.user_id)
+    if (member?.role === 'lead') return 'lead'
+    if (member?.role === 'contributor') return 'contributor'
+    return 'reader'
+  }, [project, currentUser, teamMembers])
+
+  const canViewGithubTab = userProjectRole === 'lead' || userProjectRole === 'contributor'
+
+  useEffect(() => {
+    if (leftTab === 'github' && !canViewGithubTab) {
+      setLeftTab('files')
+    }
+  }, [leftTab, canViewGithubTab])
 
   const activeBranch = selectedBranchParam || project?.default_branch || 'main'
 
@@ -411,6 +432,22 @@ export function ProjectWindowPage() {
             >
               <GitBranch size={16} />
             </button>
+            {canViewGithubTab && (
+              <button
+                type="button"
+                className={`stripe-btn ${leftOpen && leftTab === 'github' ? 'active' : ''}`}
+                title="GitHub"
+                onClick={() => {
+                  if (leftOpen && leftTab === 'github') setLeftOpen(false)
+                  else {
+                    setLeftTab('github')
+                    setLeftOpen(true)
+                  }
+                }}
+              >
+                <GitHubIcon size={16} />
+              </button>
+            )}
             <button
               type="button"
               className={`stripe-btn ${leftOpen && leftTab === 'info' ? 'active' : ''}`}
@@ -468,9 +505,11 @@ export function ProjectWindowPage() {
                     ? 'Files'
                     : leftTab === 'branches'
                       ? 'Branches'
-                      : leftTab === 'info'
-                        ? 'Project Info'
-                        : 'Project Settings'}
+                      : leftTab === 'github'
+                        ? 'GitHub'
+                        : leftTab === 'info'
+                          ? 'Project Info'
+                          : 'Project Settings'}
                 </span>
               </div>
 
@@ -535,13 +574,22 @@ export function ProjectWindowPage() {
                           <GitBranch size={13} />
                           {b.branch_name}
                         </span>
-                        {b.branch_name === project.default_branch && (
+                        {b.branch_name === project.default_branch ? (
                           <span className="badge" style={{ fontSize: 10 }}>default</span>
-                        )}
+                        ) : !b.is_local ? (
+                          <span className="badge" style={{ fontSize: 10 }}>remote</span>
+                        ) : null}
                       </button>
                     ))
                   )}
                 </div>
+              )}
+
+              {leftTab === 'github' && canViewGithubTab && (
+                <ProjectGitHubPane
+                  project={project}
+                  isLead={userProjectRole === 'lead'}
+                />
               )}
 
               {(leftTab === 'info' || leftTab === 'settings') && (

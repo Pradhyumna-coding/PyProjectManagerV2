@@ -20,6 +20,8 @@ import {
   Trash2,
   Unlink,
 } from 'lucide-react'
+import axios from 'axios'
+import { fetchGithubRepos } from '../../api/github'
 import { fetchProjects } from '../../api/projects'
 import { fetchProjectTasks } from '../../api/tasks'
 import { fetchTeams } from '../../api/teams'
@@ -31,6 +33,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { useFolders } from '../../hooks/useFolders'
 import type { FolderItem, FolderNode } from '../../types/folders'
+import type { GithubRepo } from '../../types/github'
 import type { ProjectRead } from '../../types/project'
 import {
   addFolder,
@@ -39,6 +42,7 @@ import {
   countFolderLinks,
   deleteFolder,
   getItemKey,
+  isProjectFolderItem,
   removeItemFromFolder,
   renameFolder,
   setItemFolders,
@@ -50,7 +54,7 @@ import { LinkToFolderModal } from './LinkToFolderModal'
 import { NewFolderModal } from './NewFolderModal'
 import { NewProjectModal } from './NewProjectModal'
 
-type SourceFilter = 'all' | 'internal' | 'github'
+type SourceFilter = 'all' | 'linked' | 'unlinked'
 type ViewMode = 'folders' | 'list'
 type VisibilityFilter = 'all' | 'private' | 'public'
 type SortField = 'updated' | 'created' | 'name'
@@ -78,7 +82,11 @@ export function WorkspacePage() {
   const initialTab = searchParams.get('tab')
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<SourceFilter>(
-    initialTab === 'github' ? 'github' : initialTab === 'internal' ? 'internal' : 'all',
+    initialTab === 'github' || initialTab === 'linked'
+      ? 'linked'
+      : initialTab === 'unlinked'
+        ? 'unlinked'
+        : 'all',
   )
   const [viewMode, setViewMode] = useState<ViewMode>('folders')
   const [visibilityFilter, setVisibilityFilter] = useState<VisibilityFilter>('all')
@@ -109,6 +117,24 @@ export function WorkspacePage() {
     queryKey: ['teams'],
     queryFn: () => fetchTeams({ limit: 50 }),
   })
+
+  const { data: linkedGithubRepos = [] } = useQuery({
+    queryKey: ['github-linked-repos'],
+    queryFn: () => fetchGithubRepos({ linkedOnly: true }),
+    staleTime: 60_000,
+    retry: (failureCount, err) => {
+      if (axios.isAxiosError(err) && err.response?.status === 401) return false
+      return failureCount < 1
+    },
+  })
+
+  const githubLinkByProjectId = useMemo(() => {
+    const map = new Map<string, GithubRepo>()
+    linkedGithubRepos.forEach((r) => {
+      if (r.project_id) map.set(r.project_id, r)
+    })
+    return map
+  }, [linkedGithubRepos])
 
   // Fetch task counts per project (lightweight, cached)
   const taskCountQueries = useQueries({
@@ -150,23 +176,27 @@ export function WorkspacePage() {
   const query = search.trim().toLowerCase()
 
   const matchesInternal = (p: ProjectRead) => {
-    if (filter === 'github') return false
+    const isLinked = githubLinkByProjectId.has(p.project_id)
+    if (filter === 'linked' && !isLinked) return false
+    if (filter === 'unlinked' && isLinked) return false
     if (viewMode === 'list') {
       if (visibilityFilter === 'private' && !p.is_private) return false
       if (visibilityFilter === 'public' && p.is_private) return false
     }
     if (!query) return true
     const owner = p.owner_team_id ? teamById.get(p.owner_team_id) ?? '' : user?.username ?? ''
+    const ghName = githubLinkByProjectId.get(p.project_id)?.github_repo_name ?? ''
     return (
       p.project_name.toLowerCase().includes(query) ||
       p.slug.toLowerCase().includes(query) ||
       owner.toLowerCase().includes(query) ||
-      p.description.toLowerCase().includes(query)
+      p.description.toLowerCase().includes(query) ||
+      ghName.toLowerCase().includes(query)
     )
   }
 
   const matchesExternal = (ext: Extract<FolderItem, { type: 'external' }>) => {
-    if (filter === 'internal') return false
+    if (filter === 'unlinked') return false
     if (!query) return true
     return (
       ext.project_name.toLowerCase().includes(query) ||
@@ -260,8 +290,10 @@ export function WorkspacePage() {
   const renderInternalRow = (p: ProjectRead, depth: number, folderId?: string) => {
     const owner = getOwnerLabel(p)
     const count = taskCountMap.get(p.slug)
+    const ghLink = githubLinkByProjectId.get(p.project_id)
+    const isGhLinked = Boolean(ghLink)
     const folderItem: FolderItem = {
-      type: 'internal',
+      type: isGhLinked ? 'github_linked' : 'unlinked',
       project_id: p.project_id,
       project_slug: p.slug,
       project_name: p.project_name,
@@ -304,11 +336,12 @@ export function WorkspacePage() {
               justifyContent: 'center',
               width: 18,
               height: 18,
-              color: 'var(--text-muted)',
+              color: isGhLinked ? 'var(--text-bright)' : 'var(--text-muted)',
               flexShrink: 0,
             }}
+            title={ghLink ? `Linked to ${ghLink.github_repo_name}` : undefined}
           >
-            <GitBranch size={14} />
+            {isGhLinked ? <GitHubIcon size={14} /> : <GitBranch size={14} />}
           </span>
           <span style={{ fontWeight: 500, color: 'var(--text-bright)', whiteSpace: 'nowrap' }}>
             {p.project_name}
@@ -325,6 +358,30 @@ export function WorkspacePage() {
             {owner}/{p.slug}
           </span>
           <span className="badge">{p.is_private ? 'Private' : 'Public'}</span>
+          {ghLink?.sync_status === 'resync' && (
+            <span
+              className="badge"
+              style={{
+                color: 'var(--accent-amber)',
+                borderColor: 'rgba(210, 153, 34, 0.4)',
+                fontSize: 10.5,
+              }}
+            >
+              Out of sync
+            </span>
+          )}
+          {ghLink?.sync_status === 'diverged' && (
+            <span
+              className="badge"
+              style={{
+                color: '#eb8484',
+                borderColor: 'rgba(235, 132, 132, 0.4)',
+                fontSize: 10.5,
+              }}
+            >
+              Diverged
+            </span>
+          )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexShrink: 0 }}>
@@ -468,7 +525,7 @@ export function WorkspacePage() {
 
   const renderFolderItems = (node: FolderNode, depth: number) => {
     return node.items.map((item) => {
-      if (item.type === 'internal') {
+      if (isProjectFolderItem(item)) {
         const proj = projectById.get(item.project_id)
         if (!proj || !matchesInternal(proj)) return null
         return renderInternalRow(proj, depth, node.id)
@@ -610,6 +667,11 @@ export function WorkspacePage() {
     return base
   }, [externalItems, filter, query, sortField, sortDir])
   const visibleUnfiled = unfiledProjects.filter(matchesInternal)
+  const linkedProjectsCount = useMemo(
+    () => projects.filter((p) => githubLinkByProjectId.has(p.project_id)).length,
+    [projects, githubLinkByProjectId],
+  )
+  const unlinkedProjectsCount = projects.length - linkedProjectsCount
   const totalCount = projects.length + externalItems.length
 
   return (
@@ -619,7 +681,7 @@ export function WorkspacePage() {
       statusLeft={<span>PyProjectManager</span>}
       statusRight={
         <span className="mono">
-          {projects.length} internal · {externalItems.length} GitHub
+          {linkedProjectsCount} linked · {unlinkedProjectsCount} unlinked
         </span>
       }
     >
@@ -649,18 +711,18 @@ export function WorkspacePage() {
                 </button>
                 <button
                   type="button"
-                  className={`segmented-item ${filter === 'internal' ? 'active' : ''}`}
-                  onClick={() => setFilter('internal')}
+                  className={`segmented-item ${filter === 'linked' ? 'active' : ''}`}
+                  onClick={() => setFilter('linked')}
                 >
-                  Internal ({projects.length})
+                  <GitHubIcon size={12} />
+                  Linked ({linkedProjectsCount + externalItems.length})
                 </button>
                 <button
                   type="button"
-                  className={`segmented-item ${filter === 'github' ? 'active' : ''}`}
-                  onClick={() => setFilter('github')}
+                  className={`segmented-item ${filter === 'unlinked' ? 'active' : ''}`}
+                  onClick={() => setFilter('unlinked')}
                 >
-                  <GitHubIcon size={12} />
-                  GitHub ({externalItems.length})
+                  Not linked ({unlinkedProjectsCount})
                 </button>
               </div>
 
@@ -869,6 +931,7 @@ export function WorkspacePage() {
 
       {showGithubRepos && (
         <GitHubReposModal
+          projectsById={projectById}
           onAddToFolder={(item) => setLinkingItem(item)}
           onClose={() => setShowGithubRepos(false)}
         />

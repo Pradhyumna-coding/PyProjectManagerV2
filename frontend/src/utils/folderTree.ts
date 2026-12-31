@@ -27,8 +27,12 @@ export function flattenFolders(root: FolderNode): FlatFolderRef[] {
   return result
 }
 
+export function isProjectFolderItem(item: FolderItem): item is Extract<FolderItem, { project_id: string }> {
+  return item.type !== 'external'
+}
+
 export function getItemKey(item: FolderItem): string {
-  return item.type === 'internal' ? `internal:${item.project_id}` : `external:${item.id}`
+  return isProjectFolderItem(item) ? `project:${item.project_id}` : `external:${item.id}`
 }
 
 export function getFolderIdsContainingItem(root: FolderNode, itemKey: string): Set<string> {
@@ -47,7 +51,7 @@ export function collectAllLinkedInternalIds(root: FolderNode): Set<string> {
   const ids = new Set<string>()
   const walk = (node: FolderNode) => {
     for (const item of node.items) {
-      if (item.type === 'internal') ids.add(item.project_id)
+      if (isProjectFolderItem(item)) ids.add(item.project_id)
     }
     node.folders.forEach(walk)
   }

@@ -1,13 +1,12 @@
-from fastapi import Path, HTTPException
+from fastapi import Path, HTTPException, Depends
 from sqlalchemy.orm import Session
 from starlette import status
 from typing import Annotated
 
 from app.api.dependencies import (
     DatabaseDependence,
-    ProjectDependence,
-    CurrentActiveUserDependence,
 )
+from app.api.dependencymanagers.UserDependencies import CurrentActiveUserDependence
 from app.database.datamanagers.ProjectDBManager import getProjectBySlug
 from app.database.datamanagers.TeamDBManager import getTeamRole
 from app.datamodels.project import ProjectRead
@@ -69,6 +68,10 @@ def getUserProjectAccess(db:Session, project:ProjectRead, userId:str):
         return (True, userRole)
 
 
+ProjectDependence = Annotated[ProjectRead, Depends(getProjectDep)]
+"""Dependency Injection for injecting the project from project slug in url"""
+
+
 def checkProjectAccessDep(
     db:DatabaseDependence,
     project:ProjectDependence,
@@ -82,3 +85,11 @@ def checkProjectAccessDep(
         )
 
     return (hasAccess, userRole)
+
+
+UserProjectAccessDependence = Annotated[tuple[bool, TeamRole], Depends(
+    checkProjectAccessDep
+)]
+"""Dependency Injection that checks the if current user has access to a project and his level of access.\n
+If private project and user has no access then raises forbidden error else allows.\n
+Automatically checks if project is owned by a user or a team and injects the level of access."""

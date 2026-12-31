@@ -10,20 +10,18 @@
 ```text
 PyProjectManager/
 ├── README.md
+├── Planning.md
 ├── pyproject.toml
 ├── uv.lock
 ├── alembic.ini
-├── requirements.txt
 ├── .env
+├── .env.example
 ├── manager.db
 ├── storage/
 │   ├── projects/
-|   |   └──project1.git
+│   │   └── <project-slug>.git
 │   └── users/
-|       └──userID1
-|           └──folders.json
-├── tests/
-│   └── check_app.py
+│       └── user_<user_id>.json
 └── app/
     ├── main.py
     ├── api/
@@ -36,39 +34,52 @@ PyProjectManager/
     │   ├── tasks.py
     │   ├── git_http.py
     │   ├── github_user.py
-            - /github/connect, /github/callback, /github/me, /github/disconnect
-            - /github/repos, /github/repos/{repoId},
-    │   └── github_project.py
-            - /projects/{projectSlug}/github
-            - /github/repos/{repoId}/clone, /projects/{projectSlug}/github/upload, /projects/{projectSlug}/github/link
-            - /projects/{projectSlug}/github/fetch /projects/{projectSlug}/github/sync
-            - /projects/{projectSlug}/github
+    │   │   - /github/connect, /github/callback, /github/me, /github/disconnect
+    │   │   - /github/repos, /github/repos/{repoId}
+    │   ├── github_project.py
+    │   │   - /projects/{projectSlug}/github (GET, DELETE)
+    │   │   - /github/repos/{repoId}/clone, /projects/{projectSlug}/github/upload, /projects/{projectSlug}/github/link
+    │   │   - /projects/{projectSlug}/github/fetch, /projects/{projectSlug}/github/sync
+    │   └── dependencymanagers/
+    │       ├── UserDependencies.py
+    │       ├── TeamDependencies.py
+    │       ├── ProjectDependencies.py
+    │       ├── TaskDependencies.py
+    │       ├── GitDependencies.py
+    │       └── GithubDependencies.py
     ├── core/
     │   ├── config.py
-    │   └── security.py
+    │   ├── security.py
+    │   └── util.py
     ├── database/
     │   ├── database.py
-    │   └── dataschemas/     
-    │       ├── migrations/
+    │   ├── datamanagers/
+    │   │   ├── UserDBManager.py
+    │   │   ├── TeamDBManager.py
+    │   │   ├── ProjectDBManager.py
+    │   │   ├── TaskDBManager.py
+    │   │   └── GithubDBManager.py
+    │   └── dataschemas/
     │       ├── base.py
     │       ├── user.py
     │       ├── team.py
     │       ├── project.py
     │       ├── task.py
     │       ├── github.py
+    │       └── migrations/
     ├── datamodels/
     │   ├── user.py
-    │   ├── team_schem.py
-    │   ├── project_schema.py
-    │   ├── task_schema.py
+    │   ├── team.py
+    │   ├── project.py
+    │   ├── task.py
     │   ├── git_models.py
-    │   ├── github_models.py
+    │   └── github_models.py
     ├── git_services/
-    │   └── git_service.py  
+    │   └── git_service.py
     └── github_services/
         ├── github_auth.py
-        ├── github_syncer.py
-        └── github_repo_manager.py  
+        ├── github_repo_manager.py
+        └── github_syncer.py
 ```
 
 
@@ -166,7 +177,13 @@ tasks:
         "items" : [
             {
                 "project_id": "",
-                "type": "internal",
+                "type": "github_linked",
+                "project_slug": "",
+                "project_name" : ""
+            },
+            {
+                "project_id": "",
+                "type": "unlinked",
                 "project_slug": "",
                 "project_name" : ""
             },
@@ -230,140 +247,3 @@ github_project_links:
     created_at
     updated_at
 ```
-
-
-
-* **`link_id`** (PK) — internal UUID.
-* **`project_id`** (FK → `projects.project_id`, unique, cascade delete) — the local project.
-* **`linked_by_user_id`** (FK → `users.user_id`, set null on delete) — who created the link (audit trail).
-* **`installation_id`** (integer, indexed) — which GitHub App installation owns access to this repo. *(Storing it here too means team sync keeps working even if someone else clicks Sync.)*
-* **`github_repo_id`** (integer, unique/indexed) — immutable numeric repo ID (survives renames/transfers).
-* **`owner_login`** (string) — GitHub user or org name (e.g. `octocat`).
-* **`repo_name`** (string) — GitHub repo name.
-* **`clone_url`** (string) — HTTPS URL (no token ever stored in it).
-* **`html_url`** (string) — browser link for an "Open on GitHub" button in the frontend.
-* **`default_branch`** (string) — the single branch being synced right now (e.g. `main`).
-* **`is_private`** (boolean) — last known visibility on GitHub (lets the UI warn if local vs. GitHub differ).
-* **`sync_status`** (enum: `idle`, `syncing`, `up_to_date`, `pushed`, `pulled`, `diverged`, `error`, `needs_reconnect`).
-* **`ahead_count` / `behind_count`** (integers, default 0) — commits local is ahead / GitHub is ahead (computed on sync so the frontend can show clear badges).
-* **`last_synced_commit`** (string, nullable) — SHA at last successful sync.
-* **`last_synced_at`** (UTC datetime, nullable).
-* **`last_error`** (string, nullable) — human-readable error message for the frontend.
-* **`created_at` / `updated_at`** (UTC datetime).
-
----
-
-### 2. Handling Expiring Tokens (Even After Long Backend Shutdowns)
-
-This is the biggest advantage of choosing a **GitHub App** over a plain OAuth App: you get **two different kinds of tokens**, and the most important one never "dies" while your server is off.
-
-1. **Installation Access Tokens (1-hour lifetime — never stored long-term)**
-   * Your backend stores the GitHub App's **App ID** and **private key** in `.env` (or a `.pem` file excluded from git).
-   * Whenever your backend needs to fetch, push, or read repo metadata—even after being shut down for a year—it generates a short-lived signed JWT from the private key and asks GitHub for a fresh **installation token** for `installation_id`.
-   * Keep it in memory (or a tiny cache until ~5 min before expiry). If your backend restarts, it simply mints a new one on the next request.
-   * **Result**: One-click Sync and repo metadata checks keep working indefinitely with zero background cron jobs.
-
-2. **User Access + Refresh Tokens (8h access / 6-month refresh)**
-   * Used only for user-scoped actions (completing account linking, creating a new repo under the user's personal account if the installation API doesn't cover it, or verifying the user actually owns/can access a repo).
-   * **Refresh lazily on demand**: Before making a user-scoped call, check `user_token_expires_at`. If expired (or within 2 minutes of expiring), exchange `encrypted_refresh_token` for a new pair and save both back to `github_connections`.
-   * **If the backend was off for > 6 months** (refresh token expired or revoked): don't crash—flip `status` to `needs_reconnect` and return a clear 401/409 error code telling the frontend to show a "Reconnect GitHub" button.
-
----
-
-### 3. Team-Owned Projects & Ownership Changes
-
-**Recommendation: Do NOT try to mirror team members into GitHub collaborators in v1.**
-Managing GitHub collaborator invites/removals requires extra permissions, fails if teammates don't have GitHub accounts, and creates messy two-way permission drift.
-
-Instead, use the **Single-Installation Mirror Model**:
-
-* **How access works**:
-  * In your app, `git_http.py` and `dependencies.py` remain the source of truth for who can collaborate locally (`LEAD`, `CONTRIBUTOR`, `READER`).
-  * A **GitHub App installation** is what authorizes the backend to push/pull the linked GitHub repo.
-  * When a `LEAD` links a project to GitHub, store that `installation_id` in `project_github_links`.
-  * Later, when **any `LEAD` or `CONTRIBUTOR`** on that project clicks **Sync**, the backend authenticates to GitHub using the link's `installation_id`—not the clicking user's personal GitHub token.
-  * Only **`LEAD`** can **link**, **unlink**, **force-resolve conflicts**, or **change visibility**.
-* **What happens on ownership changes?**
-  * **Team → Team or Personal → Team (inside your app)**: The GitHub link stays valid as long as the `installation_id` is still active. Just enforce that only the **new** `LEAD` can unlink/relink it.
-  * **Repo renamed or transferred on GitHub**: Because you store `github_repo_id` (not just the name), call GitHub's "get repo by ID" endpoint when syncing if you want to detect renames/transfers and update `owner_login`/`repo_name`/`clone_url` automatically.
-  * **Previous owner uninstalls the GitHub App**: The next Sync gets a 404/403 from GitHub → set `sync_status = "needs_reconnect"` and let the current `LEAD` relink it.
-* **Even simpler phasing**: Design the table with `installation_id` on `project_github_links` from day one, and if you want to keep v1 extra simple, initially allow linking on **personal projects only**—enabling team projects later will just be removing one permission guard.
-
----
-
-### 4. End-to-End Architecture & Process Flows
-
-#### Backend file organization (matching your existing structure)
-* **`core/config.py`** — add GitHub App settings (`GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_PRIVATE_KEY_PATH`, `GITHUB_TOKEN_ENCRYPTION_KEY`, `GITHUB_REDIRECT_URI`, `FRONTEND_URL`).
-* **`core/encryption.py`** — small helper to encrypt/decrypt tokens stored in SQLite.
-* **`database/dataschemas/github.py`** — the two SQLAlchemy models (`github_connections`, `project_github_links`).
-* **`database/database.py`** — CRUD helpers for connections and links (or a small dedicated `github_db.py`).
-* **`datamodels/github.py`** — Pydantic request/response schemas (never include tokens or secrets).
-* **`github_services/`** (new folder, sibling to `git_services/`):
-  * `github_auth.py` — mints App JWT, fetches/caches installation tokens, exchanges OAuth codes, lazily refreshes user tokens.
-  * `github_api.py` — async HTTP client wrapping GitHub REST API (list accessible repos, get repo metadata, create repo, update visibility/description).
-  * `sync_service.py` — the core default-branch sync logic combining `git` subprocess (fetch/push) and `pygit2` (commit comparison, ahead/behind, fast-forwarding local `refs/heads/<default_branch>`).
-* **`api/github.py`** — FastAPI router for connection, repo discovery, import, export/link, and sync endpoints.
-
-#### Key flows
-
-1. **Connect GitHub**
-   * Frontend calls `GET /github/connect` → backend returns the GitHub App authorization/install URL with a signed, short-lived `state`.
-   * User approves on GitHub → GitHub redirects to `GET /github/callback` (with `code`, `state`, and/or `installation_id`).
-   * Backend verifies `state`, exchanges `code` for user tokens, fetches GitHub profile, encrypts and saves `github_connections`, then redirects the browser back to your frontend settings page (with success/error query param).
-
-2. **Import (GitHub → Your App)**
-   * Frontend calls `GET /github/repos` → backend lists repos accessible via the user's installation and marks which ones are already linked in your DB.
-   * User clicks **Import** → `POST /github/import` with `github_repo_id` and desired local project details (name/slug, optional owner team).
-   * Backend fetches repo metadata, creates the `Project` + bare repo (`storage/projects/<slug>.git`), fetches the `default_branch` via `git` subprocess into `refs/remotes/github/<default_branch>`, fast-forwards local `refs/heads/<default_branch>`, sets `HEAD`, and writes `project_github_links`.
-   * On any DB failure, delete the bare repo just like `projects.py` already does.
-
-3. **Export / Publish (Your App → GitHub)**
-   * On an existing unlinked project, user clicks **Push to GitHub** → `POST /projects/{slug}/github/link`.
-   * Backend creates the GitHub repo via API (passing name, description, `is_private`), pushes the local `default_branch` via `git` subprocess using the installation token in a transient auth header (never written into `.git/config` or the URL), and saves `project_github_links`.
-
-4. **One-Click Auto-Sync (Default Branch Only)**
-   * Frontend calls `POST /projects/{slug}/github/sync`.
-   * Backend checks role (`LEAD` or `CONTRIBUTOR`), acquires a per-project lock / guards against `sync_status == "syncing"`, and sets status to `syncing` (commit and close DB session during network I/O so SQLite doesn't lock up).
-   * Mint a fresh installation token for `link.installation_id`.
-   * Run `git fetch` via subprocess into `refs/remotes/github/<default_branch>` (read-only on your side).
-   * Use `pygit2` to compare local `refs/heads/<default_branch>` vs. `refs/remotes/github/<default_branch>`:
-     * **Same SHA** → status `up_to_date`.
-     * **Local ahead only** (`behind == 0`) → `git push` default branch to GitHub → status `pushed`.
-     * **GitHub ahead only** (`ahead == 0`) → update local `refs/heads/<default_branch>` to the fetched SHA and bump `projects.updated_at` → status `pulled`.
-     * **Both ahead (`ahead > 0` and `behind > 0`)** → do **not** overwrite; save `ahead_count`, `behind_count`, status `diverged`.
-     * **Empty repo on one side** → push local to empty GitHub, or pull GitHub into empty local.
-   * Refresh metadata (`is_private`, `default_branch`, `owner_login`/`repo_name`) from GitHub API and update `last_synced_at`.
-   * Return the full link/sync state JSON so the frontend updates immediately.
-
-5. **Conflict Resolution (for `diverged` only)**
-   * Expose an explicit endpoint for `LEAD` only (`POST /projects/{slug}/github/resolve`) with two clear choices:
-     * Keep **local** (force-push with lease to GitHub)
-     * Keep **GitHub** (reset local default branch to fetched GitHub ref)
-
----
-
-### 5. Frontend Contract to Keep in Mind While Building the Backend
-
-Even before editing `frontend/`, make sure your backend responses cleanly support these UI views:
-* **User Settings → Integrations**: connected status (`disconnected` / `active` / `needs_reconnect`), GitHub username/avatar, **Connect / Reconnect / Disconnect** button.
-* **Import from GitHub modal/page**: list of GitHub repos showing `name`, `is_private`, `default_branch`, `updated_at`, and an `already_imported` + `linked_project_slug` field so the UI can show "Open Project" instead of "Import".
-* **Project Header / Settings → GitHub Sync**:
-  * If unlinked: **Publish to GitHub** (or Link Existing).
-  * If linked: GitHub link (`html_url`), visibility badge (with mismatch warning if `project.is_private != link.is_private`), **Sync Now** button, `sync_status` badge, `last_synced_at`, `ahead_count` / `behind_count`, and `last_error`.
-  * If `diverged`: modal offering **Push Local (overwrite GitHub)** vs. **Pull GitHub (overwrite local)** (or "resolve via git CLI locally").
-  * If `needs_reconnect`: inline warning + reconnect link.
-
----
-
-### 6. Recommended Implementation Order (Backend First)
-
-1. **Setup & Secrets**: Register your GitHub App (development URLs pointing to your local backend callback), download the `.pem` key, configure `.env` + `config.py`, and add the token encryption helper.
-2. **Database & Migration**: Add `github_connections` and `project_github_links`, generate and run the Alembic migration, and add basic CRUD helpers.
-3. **GitHub Auth & API Services**: Implement JWT signing, installation token minting, OAuth code exchange + lazy refresh, and REST API wrappers (get user, list repos, get repo, create repo).
-4. **Connection Endpoints**: Build `/github/connect`, `/github/callback`, `/github/status`, and `/github/disconnect` and test the round-trip in a browser / Swagger.
-5. **Sync Service (`subprocess` + `pygit2`)**: Implement safe transient-header `git fetch`/`push` into `refs/remotes/github/*`, `pygit2` ahead/behind comparison, fast-forward update, and the per-project lock. Test with a throwaway private repo and a throwaway public repo (covering: push, pull, no-op, diverged, empty repo).
-6. **Import / Export / Sync / Resolve Endpoints**: Wire up the remaining routes in `api/github.py`, reusing role checks from `dependencies.py` and slug/cleanup conventions from `projects.py`.
-7. **Frontend Integration**: Once Swagger confirms every state (`up_to_date`, `pushed`, `pulled`, `diverged`, `needs_reconnect`), build the Settings integration card, Import modal, and Project Sync bar in React.
-
-*(Tip: When you're ready to start building this step-by-step, you can also keep an eye on your GitHub App's repository permissions: you only need **Contents: Read & Write**, **Metadata: Read**, and **Administration: Read & Write** only if you want the app to toggle visibility/settings on GitHub.)*

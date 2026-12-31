@@ -1,7 +1,7 @@
 from typing import Annotated
 from pydantic import BaseModel, AwareDatetime, StringConstraints, model_validator, Field, BeforeValidator, ConfigDict
 
-from app.core.config import ensure_utc
+from app.core.util import ensure_utc
 from app.core.security import createUUID
 
 # Trimmed, 1-100 chars, letters/digits/space/dot/dash/underscore only.

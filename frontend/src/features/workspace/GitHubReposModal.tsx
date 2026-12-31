@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import axios from 'axios'
 import {
+  Download,
   ExternalLink,
   FolderPlus,
   GitBranch,
@@ -12,12 +13,14 @@ import {
   Search,
 } from 'lucide-react'
 import { getApiErrorMessage } from '../../api/client'
-import { fetchGithubRepos } from '../../api/github'
+import { cloneGithubRepo, fetchGithubRepos } from '../../api/github'
 import { Dropdown, type DropdownOption } from '../../components/ui/Dropdown'
 import { GitHubIcon } from '../../components/ui/GitHubIcon'
 import { Modal } from '../../components/ui/Modal'
+import { useToast } from '../../context/ToastContext'
 import type { FolderItem } from '../../types/folders'
 import type { GithubRepo } from '../../types/github'
+import type { ProjectRead } from '../../types/project'
 
 type RepoVisibility = 'all' | 'private' | 'public'
 
@@ -28,15 +31,21 @@ const VISIBILITY_OPTIONS: DropdownOption<RepoVisibility>[] = [
 ]
 
 interface GitHubReposModalProps {
+  projectsById: Map<string, ProjectRead>
   onAddToFolder: (item: FolderItem) => void
   onClose: () => void
 }
 
-export function GitHubReposModal({ onAddToFolder, onClose }: GitHubReposModalProps) {
+export function GitHubReposModal({ projectsById, onAddToFolder, onClose }: GitHubReposModalProps) {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const { notify } = useToast()
+
   const [search, setSearch] = useState('')
   const [visibility, setVisibility] = useState<RepoVisibility>('all')
   const [linkedOnly, setLinkedOnly] = useState(false)
+  const [cloningId, setCloningId] = useState<number | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
 
   const privateParam = visibility === 'all' ? null : visibility === 'private'
 
@@ -46,6 +55,29 @@ export function GitHubReposModal({ onAddToFolder, onClose }: GitHubReposModalPro
     retry: (failureCount, err) => {
       if (axios.isAxiosError(err) && err.response?.status === 401) return false
       return failureCount < 1
+    },
+  })
+
+  const cloneMutation = useMutation({
+    mutationFn: (repoId: number) => cloneGithubRepo(repoId),
+    onMutate: (repoId) => {
+      setCloningId(repoId)
+      setActionError(null)
+    },
+    onSuccess: (created) => {
+      setCloningId(null)
+      queryClient.invalidateQueries({ queryKey: ['projects'] })
+      queryClient.invalidateQueries({ queryKey: ['github-repos'] })
+      queryClient.invalidateQueries({ queryKey: ['github-linked-repos'] })
+      notify(`Cloned "${created.project_name}"`, 'success')
+      onClose()
+      navigate(`/projects/${created.slug}`)
+    },
+    onError: (err) => {
+      setCloningId(null)
+      const msg = getApiErrorMessage(err, 'Could not clone GitHub repository')
+      setActionError(msg)
+      notify(msg, 'error')
     },
   })
 
@@ -97,7 +129,7 @@ export function GitHubReposModal({ onAddToFolder, onClose }: GitHubReposModalPro
           <GitHubIcon size={24} className="muted" />
           <div className="empty-state-title">GitHub is not connected</div>
           <div className="muted" style={{ maxWidth: 360, fontSize: 12.5, textAlign: 'center' }}>
-            Connect your GitHub account in Settings → Integrations to browse your repositories here.
+            Connect your GitHub account in Settings → Integrations to browse and clone your repositories.
           </div>
           <button
             type="button"
@@ -113,6 +145,8 @@ export function GitHubReposModal({ onAddToFolder, onClose }: GitHubReposModalPro
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {actionError && <div className="alert alert-error" style={{ fontSize: 12 }}>{actionError}</div>}
+
           {/* Controls bar */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <div style={{ position: 'relative', flex: '1 1 200px', minWidth: 160 }}>
@@ -208,11 +242,34 @@ export function GitHubReposModal({ onAddToFolder, onClose }: GitHubReposModalPro
             ) : (
               filteredRepos.map((repo) => {
                 const isLinked = repo.link_id != null
+                const linkedProject = repo.project_id ? projectsById.get(repo.project_id) : undefined
                 const url = `https://github.com/${repo.github_repo_name}`
+                const isCloning = cloningId === repo.github_repo_id
                 return (
                   <div
                     key={repo.github_repo_id}
                     className="ws-row"
+                    onClick={
+                      isLinked && linkedProject
+                        ? () => {
+                            onClose()
+                            navigate(`/projects/${linkedProject.slug}`)
+                          }
+                        : undefined
+                    }
+                    role={isLinked && linkedProject ? 'button' : undefined}
+                    tabIndex={isLinked && linkedProject ? 0 : undefined}
+                    onKeyDown={
+                      isLinked && linkedProject
+                        ? (e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              onClose()
+                              navigate(`/projects/${linkedProject.slug}`)
+                            }
+                          }
+                        : undefined
+                    }
+                    title={isLinked && linkedProject ? `Open ${linkedProject.project_name}` : undefined}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
@@ -220,6 +277,7 @@ export function GitHubReposModal({ onAddToFolder, onClose }: GitHubReposModalPro
                       gap: 12,
                       padding: '8px 12px',
                       borderBottom: '1px solid var(--border-subtle)',
+                      cursor: isLinked && linkedProject ? 'pointer' : 'default',
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
@@ -240,17 +298,6 @@ export function GitHubReposModal({ onAddToFolder, onClose }: GitHubReposModalPro
                             {repo.github_repo_name}
                           </span>
                           <span className="badge">{repo.is_private_github ? 'Private' : 'Public'}</span>
-                          {isLinked && (
-                            <span
-                              className="badge"
-                              style={{
-                                color: 'var(--accent-green)',
-                                borderColor: 'rgba(63, 185, 80, 0.35)',
-                              }}
-                            >
-                              Linked
-                            </span>
-                          )}
                         </div>
                         <div
                           className="muted mono"
@@ -262,16 +309,31 @@ export function GitHubReposModal({ onAddToFolder, onClose }: GitHubReposModalPro
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        title="Add to virtual folder"
-                        onClick={() => onAddToFolder(buildExternalItem(repo))}
-                      >
-                        <FolderPlus size={12} />
-                        Add
-                      </button>
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {!isLinked && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            disabled={cloneMutation.isPending}
+                            onClick={() => cloneMutation.mutate(repo.github_repo_id)}
+                          >
+                            <Download size={12} />
+                            {isCloning ? 'Cloning...' : 'Clone'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-icon btn-sm"
+                            title="Bookmark in virtual folder"
+                            onClick={() => onAddToFolder(buildExternalItem(repo))}
+                          >
+                            <FolderPlus size={13} />
+                          </button>
+                        </>
+                      )}
                       <button
                         type="button"
                         className="btn btn-icon btn-sm"

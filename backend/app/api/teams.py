@@ -4,7 +4,11 @@ from fastapi import APIRouter, Body, HTTPException, Query, Path
 from starlette import status
 
 from app.api.dependencies import *
-from app.database.database import *
+from app.api.dependencymanagers.TeamDependencies import (
+    TeamDependence,
+    TeamAccessDependence, TeamLeadDependence,
+)
+from app.api.dependencymanagers.UserDependencies import CurrentActiveUserDependence
 from app.database.datamanagers.TeamDBManager import (
     getTeamRole,
     getTeamById,
@@ -22,7 +26,7 @@ from app.datamodels.team import (
     TeamInfo,
     TeamMembersInfo,
     TeamMemberUpdate,
-    TeamUpdate,
+    TeamUpdate, TeamRole,
 )
 
 router = APIRouter(tags=["teams"])

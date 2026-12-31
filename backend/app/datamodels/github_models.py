@@ -9,7 +9,7 @@ from pydantic import (
 )
 from typing import Annotated
 
-from app.core.config import ensure_utc
+from app.core.util import ensure_utc
 from app.core.security import decrypt, createUUID
 
 

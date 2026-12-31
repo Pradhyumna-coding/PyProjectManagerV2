@@ -1,14 +1,14 @@
-from fastapi import Path, HTTPException
+from fastapi import Path, HTTPException, Depends
 from starlette import status
 from typing import Annotated
 
 from app.api.dependencies import (
     DatabaseDependence,
-    CurrentActiveUserDependence,
-    TeamDependence,
 )
+from app.api.dependencymanagers.UserDependencies import CurrentActiveUserDependence
 from app.database.datamanagers.TeamDBManager import getTeamBySlug, getTeamRole
-from app.datamodels.team import TeamRole
+from app.datamodels.team import TeamRole, TeamInfo
+from app.datamodels.user import User
 
 
 def getTeamDep(
@@ -24,6 +24,11 @@ def getTeamDep(
         )
 
     return team
+
+
+TeamDependence = Annotated[TeamInfo, Depends(getTeamDep)]
+"""Dependency to get TeamInfo from slug"""
+
 
 
 def checkTeamAccess(
@@ -56,3 +61,10 @@ def checkTeamLead(
         )
 
     return user
+
+
+TeamAccessDependence = Annotated[User, Depends(checkTeamAccess)]
+"""Dependency to check if user has to a team"""
+
+TeamLeadDependence = Annotated[User, Depends(checkTeamLead)]
+"""Dependency to check if current user is team lead"""

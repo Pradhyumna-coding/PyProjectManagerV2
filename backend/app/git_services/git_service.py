@@ -44,16 +44,21 @@ def initRepo(path:Path, initialBranch="main"):
         )
     repo.set_head(f"refs/heads/{initialBranch}")
 
-def getBranches(repo:Repository):
+def getBranches(repo:Repository, localOnly):
     """Returns a list of branches in repo
     
     Args:
+        localOnly: Give repos that are local only
         repo: Repository of which branches should be returned
         
     Returns:
         list[GitBranch] containing name of all branches
     """
-    return [GitBranch(branch_name=branch) for branch in list(repo.branches)]
+    branches = [GitBranch(branch_name=branch, is_local=True) for branch in list(repo.branches.local)]
+    if not localOnly:
+        branches+= [GitBranch(branch_name=branch, is_local=False) for branch in list(repo.branches.remote)]
+
+    return branches
 
 def getFileBlob(
     repo:Repository,
