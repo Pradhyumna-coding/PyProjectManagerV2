@@ -18,7 +18,7 @@ from app.datamodels.github_models import (
     GithubSyncStatus, GithubRepoAdd, GithubRepoSafe,
 )
 from app.datamodels.project import ProjectCreate
-from app.git_services.git_service import getBranchHeadCommit
+from app.git_services.git_service import getBranchHeadCommit, getRepo
 from app.github_services.github_repo_manager import (
     getGithubRepoById,
     createGithubRepo,
@@ -105,7 +105,7 @@ def cloneGithubRepo(
     # Create project in database
     payload=ProjectCreate(
         project_name=res["name"],
-        description=res["description"],
+        description=res.get("description") or "Cloned from GitHub",
         is_private=res["private"],
         default_branch=res["default_branch"],
         owner_user_id=currentUser.user_id,
@@ -113,25 +113,25 @@ def cloneGithubRepo(
     )
     projectDetails = createProjectEndpoint(payload, db, currentUser)
 
-    try:
-        repo = Repository(repoPath(projectDetails.slug))
-        githubRemote = createGithubRemote(repo, res, projectDetails)
-        githubRemote.fetch(callbacks=createPygitCallback(githubUser.user_access_token))
+    with getRepo(repoPath(projectDetails.slug)) as repo:
+        try:
+            githubRemote = createGithubRemote(repo, res, projectDetails)
+            githubRemote.fetch(callbacks=createPygitCallback(githubUser.user_access_token))
 
-        # Add local default_branch
-        repo.references.create(
-            f"{DEFAULT_REF.format(projectDetails.default_branch)}",
-            repo.references[f"{REMOTE_TRACKING_REF.format(res["default_branch"])}"].target
-        )
-        repo.set_head(f"{DEFAULT_REF.format(projectDetails.default_branch)}")
+            # Add local default_branch
+            repo.references.create(
+                f"{DEFAULT_REF.format(default_branch = projectDetails.default_branch)}",
+                repo.references[f"{REMOTE_TRACKING_REF.format(remote_default_branch = res["default_branch"])}"].target
+            )
+            repo.set_head(f"{DEFAULT_REF.format(default_branch = projectDetails.default_branch)}")
 
-        commitSha = getBranchHeadCommit(repo, f"{GITHUB_REMOTE}/{res['default_branch']}").id
-    except:
-        deleteProjectDb(db, projectDetails.slug)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="GitHub repository could not be cloned"
-        )
+            commitSha = str(getBranchHeadCommit(repo, f"{GITHUB_REMOTE}/{res['default_branch']}").id)
+        except:
+            deleteProjectDb(db, projectDetails.slug)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="GitHub repository could not be cloned"
+            )
 
     # Create a link to the project
     try:
@@ -142,7 +142,6 @@ def cloneGithubRepo(
                 link_id = createUUID(),
                 project_id = projectDetails.project_id,
                 linked_by = currentUser.user_id,
-                installation_id = githubUser.installation_id,
                 github_repo_id = res["id"],
                 github_repo_name = res["full_name"],
                 default_branch = projectDetails.default_branch,
@@ -182,12 +181,14 @@ def linkGithubRepoEndpoint(
     projectDetails: ProjectDependence,
     repoAddDetails: Annotated[GithubRepoAdd, Body()],
     accessLevel: UserProjectAccessDependence,
+    repo: RepositoryDependence
 ):
     """Endpoint to link an existing Project in this app to a repo in GitHub.\n
     If the project is owned by a team, only Team LEAD can make the link.
     However, the syncing can be done by both LEAD and CONTRIBUTOR
 
     Args:
+        repo: Injected Repository
         db: Injected Database
         currentUser: Injected Current User
         githubUser: Injected GitHub User
@@ -208,11 +209,10 @@ def linkGithubRepoEndpoint(
     res = verifyProjectCreation(db, repoId, githubUser)
 
     try:
-        repo = Repository(repoPath(projectDetails.slug))
         githubRemote = createGithubRemote(repo, res, projectDetails)
         githubRemote.fetch(callbacks=createPygitCallback(githubUser.user_access_token))
 
-        commitSha = getBranchHeadCommit(repo, f"{GITHUB_REMOTE}/{res['default_branch']}").id
+        commitSha = str(getBranchHeadCommit(repo, f"{GITHUB_REMOTE}/{res['default_branch']}").id)
         github_ahead, github_behind = calcDiff(repo, projectDetails.default_branch,
             res["default_branch"])
     except:
@@ -230,7 +230,6 @@ def linkGithubRepoEndpoint(
                 link_id = repoAddDetails.link_id,
                 project_id = projectDetails.project_id,
                 linked_by = currentUser.user_id,
-                installation_id = githubUser.installation_id,
                 github_repo_id = res["id"],
                 github_repo_name = res["full_name"],
                 default_branch = res["default_branch"],
@@ -264,7 +263,8 @@ def uploadProjectToGithub(
     githubUser : GithubUserDependence,
     projectDetails: ProjectDependence,
     accessLevel: UserProjectAccessDependence,
-    private : Annotated[bool, Query()] = True
+    repo: RepositoryDependence,
+    private : Annotated[bool, Query()] = True,
 ):
     if accessLevel[1] not in [TeamRole.LEAD]:
         raise HTTPException(
@@ -272,8 +272,8 @@ def uploadProjectToGithub(
             detail="Only Team lead can link a GitHub Project"
         )
 
-    existingRepo = getRepoByProjectIdDb(db, projectDetails.project_id)
-    if existingRepo:
+    existingLink = getRepoByProjectIdDb(db, projectDetails.project_id)
+    if existingLink:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Github Repo already linked"
@@ -289,13 +289,12 @@ def uploadProjectToGithub(
         )
 
     try:
-        repo = Repository(repoPath(projectDetails.slug))
         githubRemote = createGithubRemote(repo, res, projectDetails)
         pushGithub(
             repo, githubUser, projectDetails, res["default_branch"]
         )
 
-        commitSha = getBranchHeadCommit(repo, f"{GITHUB_REMOTE}/{res['default_branch']}").id
+        commitSha = str(getBranchHeadCommit(repo, f"{GITHUB_REMOTE}/{res['default_branch']}").id)
     except:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -311,7 +310,6 @@ def uploadProjectToGithub(
                 link_id = createUUID(),
                 project_id = projectDetails.project_id,
                 linked_by = currentUser.user_id,
-                installation_id = githubUser.installation_id,
                 github_repo_id = res["id"],
                 github_repo_name = res["full_name"],
                 default_branch = res["default_branch"],
@@ -420,14 +418,14 @@ def syncGithubRepoEndpoint(
                 repo, githubUser, projectDetails, repoLink.default_branch
             )
         else:
-            repo.references[f"{DEFAULT_REF.format(projectDetails.default_branch)}"].set_target(
-                repo.references[f"{REMOTE_TRACKING_REF.format(repoLink.default_branch)}"].target
+            repo.references[f"{DEFAULT_REF.format(default_branch = projectDetails.default_branch)}"].set_target(
+                repo.references[f"{REMOTE_TRACKING_REF.format(remote_default_branch = repoLink.default_branch)}"].target
             )
-            repo.set_head(projectDetails.default_branch)
+            repo.set_head(DEFAULT_REF.format(default_branch = projectDetails.default_branch))
 
         github_ahead=0
         github_behind=0
-        commitSha = getBranchHeadCommit(repo, f"{GITHUB_REMOTE}/{repoLink.default_branch}")
+        commitSha = str(getBranchHeadCommit(repo, f"{GITHUB_REMOTE}/{repoLink.default_branch}").id)
     else:
         commitSha = None
 

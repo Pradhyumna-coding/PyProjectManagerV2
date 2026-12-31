@@ -113,6 +113,12 @@ def getProjectLeadGithubUser(
     db: DatabaseDependence,
     repoLink: GithubRepoLinkDependence
 ):
+    if not repoLink.linked_by:
+        raise HTTPException(
+            status_code = status.HTTP_404_NOT_FOUND,
+            detail = "Lead id not found. Reconnect repo"
+        )
+
     try:
         leadGithubUser = getCurrentGithubUser(
             db,

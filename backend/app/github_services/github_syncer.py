@@ -22,13 +22,13 @@ def createGithubRemote(
     githubRemote = repo.remotes.create(
         GITHUB_REMOTE,
         res["clone_url"],
-        fetch=f"+{REMOTE_REF.format(res["default_branch"])}:"
-              f"{REMOTE_TRACKING_REF.format(res["default_branch"])}"
+        fetch=f"+{REMOTE_REF.format(remote_default_branch = res["default_branch"])}:"
+              f"{REMOTE_TRACKING_REF.format(remote_default_branch = res["default_branch"])}"
     )
     repo.remotes.add_push(
         GITHUB_REMOTE,
-        f"{DEFAULT_REF.format(projectDetails.default_branch)}:"
-        f"{REMOTE_REF.format(res["default_branch"])}"
+        f"{DEFAULT_REF.format(default_branch = projectDetails.default_branch)}:"
+        f"{REMOTE_REF.format(remote_default_branch = res["default_branch"])}"
     )
 
     return githubRemote
@@ -48,8 +48,8 @@ def calcDiff(
     Returns:
         tuple - (github_ahead, github_behind)
     """
-    local_oid = repo.references[f"{DEFAULT_REF.format(project_default_branch)}"].target
-    remote_oid = repo.references[f"{REMOTE_TRACKING_REF.format(remote_default_branch)}"].target
+    local_oid = repo.references[f"{DEFAULT_REF.format(default_branch = project_default_branch)}"].target
+    remote_oid = repo.references[f"{REMOTE_TRACKING_REF.format(remote_default_branch = remote_default_branch)}"].target
 
     return repo.ahead_behind(remote_oid, local_oid)
 
@@ -79,15 +79,15 @@ def pushGithub(
     githubRemote.push(
         callbacks=createPygitCallback(githubUser.user_access_token),
         specs=[
-            f"{DEFAULT_REF.format(projectDetails.default_branch)}:"
-            f"{REMOTE_REF.format(remoteDefaultBranch)}"
+            f"{DEFAULT_REF.format(default_branch = projectDetails.default_branch)}:"
+            f"{REMOTE_REF.format(remote_default_branch = remoteDefaultBranch)}"
         ]
     )
 
     # Update remote tracking branch to same local commit
     local_oid = (
-        repo.references[f"{DEFAULT_REF.format(projectDetails.default_branch)}"].target
+        repo.references[f"{DEFAULT_REF.format(default_branch = projectDetails.default_branch)}"].target
     )
-    repo.references[f"{REMOTE_TRACKING_REF.format(remoteDefaultBranch)}"].set_target(
+    repo.references[f"{REMOTE_TRACKING_REF.format(remote_default_branch = remoteDefaultBranch)}"].set_target(
         local_oid
     )
