@@ -6,7 +6,7 @@ from fastapi import status
 from contextlib import contextmanager
 
 from app.datamodels.git_models import (
-    GitBranch, GitTreeEntry, GitTreeLayer,
+    GitBranch, GitTreeEntry, GitTreeLayer, GitCommit,
 )
 
 MAX_FILE_SIZE = 1 * 1024 * 1024  # 1 MB file limit while returning file blob
@@ -155,3 +155,44 @@ def getRepoTreeLayer(
         path=internalTreePath,
         entries=entries
     )
+
+
+def getBranchHeadCommit(
+    repo: Repository,
+    branch:str
+):
+    """Get the HEAD commit details of given branch
+
+    Args:
+        repo: Git Repository
+        branch: The branch whose head commit should be returned
+
+    Returns:
+        GitCommit model containing details of the commit
+
+    Raises:
+        GitError: If the branch or commit does not exist
+    """
+    commit = repo.revparse_single(branch)
+
+    return GitCommit.model_validate(commit)
+
+def getCommitById(
+    repo: Repository,
+    commitSha : str
+):
+    """Get commit details of given commit sha
+
+    Args:
+        repo: Git Repository
+        commitSha: The commit sha of commit to return
+
+    Returns:
+        GitCommit model containing details of the commit
+
+    Raises:
+        GitError: If the branch or commit does not exist
+    """
+    commit = repo.revparse_single(commitSha)
+
+    return GitCommit.model_validate(commit)

@@ -1,12 +1,19 @@
 import json
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, HTTPException, Query
 from sqlalchemy.exc import IntegrityError
+from starlette import status
 from typing import Any
 
 from app.api.dependencies import *
 from app.core.config import *
+from app.core.security import verifyPassword
 from app.database.datamanagers.UserDBManager import (
-    changeUserPassword, getUsers, modifyUser, disableUser,
+    changeUserPassword,
+    getUsers,
+    modifyUser,
+    disableUser,
+    getUserHashedPassword,
+    getUserById, getUserByName,
 )
 from app.datamodels.user import UserModify, PasswordChange
 

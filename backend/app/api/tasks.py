@@ -7,8 +7,9 @@ from app.api.dependencies import (
     CurrentActiveUserDependence,
     DatabaseDependence,
     ProjectDependence,
-    UserProjectAccessDependence, checkTaskAccessDependence,
+    UserProjectAccessDependence,
 )
+from app.api.dependencymanagers.TaskDependencies import checkTaskAccessDependence
 from app.database.datamanagers.TaskDBManager import (
     getTaskById,
     getTasks,

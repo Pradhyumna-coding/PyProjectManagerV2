@@ -44,9 +44,6 @@ class GithubRepo(Base):
     linked_by:Mapped[str] = mapped_column(
         ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True,
     )
-    installation_id : Mapped[int] = mapped_column(
-        ForeignKey("github_user_connections.installation_id", ondelete="CASCADE"), nullable=False
-    )
     github_repo_id : Mapped[int] = mapped_column(Integer, unique=True, )
     github_repo_name : Mapped[str] = mapped_column(String, unique=True)
     # We store the full name

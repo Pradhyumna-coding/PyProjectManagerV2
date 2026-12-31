@@ -7,11 +7,15 @@ from app.datamodels.github_models import GithubUser
 
 class GithubApis:
     USER_ACCESS_TOKEN = "https://github.com/login/oauth/access_token"
-    GITHUB_USER = "https://api.github.com/user"
-    GITHUB_USER_REPOS = "https://api.github.com/user/repos"
-
     GITHUB_INSTALLATION_TOKEN = "https://api.github.com/applications/{client_id}/grant"
     GITHUB_INSTALLATION = "https://api.github.com/app/installations/{installation_id}"
+
+    GITHUB_USER = "https://api.github.com/user"
+
+    USER_REPOS = "https://api.github.com/user/repos"
+    REPO_BY_ID = "https://api.github.com/repositories/{repoId}" # Not documented used by GitHub internally
+    REPO_COMMITS = "https://api.github.com/repos/{owner_repo}/commits"
+    REPO_CREATE = "https://api.github.com/user/repos"
 
 def getTokensFromCode(code:str):
     """Get user access and refresh token from given code
@@ -142,40 +146,3 @@ def disconnectGithubUser(githubUser: GithubUser):
         timeout=10
     )
     res2.raise_for_status()
-
-
-# Repos
-
-def getGithubRepos(
-    userAccessToken:str,
-    private:bool|None = None,
-    ):
-    """Get all repos in GitHub of current user
-
-    Args:
-        userAccessToken: user Access Token of user from GitHub
-
-    Returns:
-
-    """
-
-    res = requests.get(
-        GithubApis.GITHUB_USER_REPOS,
-        headers={
-            "Authorization": f"Bearer {userAccessToken}",
-            "Accept": "application/vnd.github+json",
-        },
-        params={
-            "visibility":
-                "all" if private is None else ("public" if not private else "private")
-        },
-        timeout=10
-    )
-    res.raise_for_status()
-
-    data = res.json()
-    if "error" in data:
-        raise ValueError(data.get("error_description", data["error"]))
-
-    return list(data)
-

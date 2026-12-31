@@ -10,8 +10,8 @@ from app.api.dependencies import (
     DatabaseDependence,
     UserProjectAccessDependence,
     ProjectDependence,
-    repoPath,
 )
+from app.api.dependencymanagers.GitDependencies import repoPath
 from app.database.datamanagers.ProjectDBManager import (
     getProjectBySlug,
     getProjectById,

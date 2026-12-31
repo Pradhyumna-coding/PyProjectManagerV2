@@ -37,10 +37,12 @@ PyProjectManager/
     │   ├── git_http.py
     │   ├── github_user.py
             - /github/connect, /github/callback, /github/me, /github/disconnect
-            - /github/repos
+            - /github/repos, /github/repos/{repoId},
     │   └── github_project.py
-            - /github/clone, /project/{projectSlug}/github/link
-            /project/{projectSlug}/github/sync
+            - /projects/{projectSlug}/github
+            - /github/repos/{repoId}/clone, /projects/{projectSlug}/github/upload, /projects/{projectSlug}/github/link
+            - /projects/{projectSlug}/github/fetch /projects/{projectSlug}/github/sync
+            - /projects/{projectSlug}/github
     ├── core/
     │   ├── config.py
     │   └── security.py

@@ -1,10 +1,15 @@
 import asyncio
 import gzip
+from starlette import status
+from starlette.requests import Request
 from typing import Literal
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Query, Response, HTTPException
 
 from app.api.dependencies import *
+from app.api.dependencymanagers.GitDependencies import getGitUser
+from app.api.dependencymanagers.ProjectDependencies import getUserProjectAccess
+from app.core.config import BASE_PROJECTS_FOLDER
 from app.database.datamanagers.ProjectDBManager import updateProjectUpdateTime
 
 router = APIRouter(tags=["git"])

@@ -1,11 +1,14 @@
 import json
 from datetime import timedelta
 
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.exc import IntegrityError
 
-from app.database.datamanagers.UserDBManager import createUser
+from app.api.dependencymanagers.UserDependencies import authenticateUser
+from starlette import status
+
+from app.database.datamanagers.UserDBManager import createUser, getUserByName
 from app.datamodels.user import UserSignUp
 from app.api.dependencies import *
 from app.core.config import ACCESS_TOKEN_EXPIRE_TIME, BASE_USERS_FOLDER

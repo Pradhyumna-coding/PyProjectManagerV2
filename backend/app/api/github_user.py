@@ -1,21 +1,27 @@
+from datetime import timedelta
+
+from starlette import status
+
 from app.core.config import FRONTEND_BASE_URL
 from fastapi.responses import RedirectResponse
-from fastapi import APIRouter, Response, Cookie
+from fastapi import APIRouter, Response, Cookie, Query, HTTPException, Path
 from sqlalchemy.exc import IntegrityError
 
 from app.api.dependencies import *
 from app.core.config import GITHUB_APP_LINK
-from app.core.security import createAccessToken
+from app.core.security import createAccessToken, decodeAccessToken
 from app.database.datamanagers.GithubDBManager import (
     addGithubUserConnection,
     syncReposMetadata,
-    deleteGithubUser,
+    deleteGithubUser, getRepoByGithubIdDb, syncRepoMetadata,
 )
+from app.datamodels.github_models import GithubRepoLinkless
 from app.github_services.github_auth import (
     getTokensFromCode,
     getGithubUserDetails,
-    getGithubRepos, disconnectGithubUser,
+    disconnectGithubUser,
 )
+from app.github_services.github_repo_manager import getGithubRepos, getGithubRepoById
 
 router = APIRouter(tags=["github"])
 
@@ -158,7 +164,8 @@ def disconnectGithubUserEndpoint(
         githubUser: Injected GitHub details of current user
 
     Raises:
-        """
+        HTTPException HTTP_502_BAD_GATEWAY: If GitHub sent an invalid response
+    """
 
     try:
         disconnectGithubUser(githubUser)
@@ -172,7 +179,8 @@ def disconnectGithubUserEndpoint(
 
 
 
-@router.get("/github/repos")
+@router.get("/github/repos", response_model=list[GithubRepoLinkless],
+    response_model_exclude = {"installation_id"})
 def getGithubUserRepos(
     db:DatabaseDependence,
     githubUser: GithubUserDependence,
@@ -190,7 +198,7 @@ def getGithubUserRepos(
         githubUser: Injected GitHub details of current user
 
     Returns:
-        list[GithubRepo] model applying given filters"""
+        list[GithubRepoLinkless] model applying given filters"""
 
     repoJsonList = getGithubRepos(
         githubUser.user_access_token,
@@ -200,3 +208,42 @@ def getGithubUserRepos(
 
     return allRepos
 
+@router.get("/github/repos/{repoId}", response_model=GithubRepoLinkless,
+    response_model_exclude = {"installation_id"}
+)
+def getGithubRepo(
+    db:DatabaseDependence,
+    repoId:Annotated[int, Path()],
+    githubUser:GithubUserDependence
+):
+    """Endpoint to get details about a repo by its repoId.\n
+    The githubUser must have access to the repo
+    Automatically syncs the data with database if it is linked
+
+    Args:
+        db: Injected Database Session
+        repoId: repo id of the repo in GitHub
+        githubUser: Injected current user's GitHub details
+
+    Returns:
+        GithubRepoLinkless model containing the metadata details of the repo
+    """
+    try:
+        res = getGithubRepoById(githubUser.user_access_token, repoId)
+    except:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="User does not have access"
+        )
+
+    existingRepo = getRepoByGithubIdDb(db, repoId)
+    if not existingRepo:
+        return GithubRepoLinkless(
+            github_repo_id=repoId,
+            github_repo_name=res["full_name"],
+            is_private_github=res["private"],
+            default_branch=res["default_branch"]
+        )
+    return GithubRepoLinkless.model_validate(
+        syncRepoMetadata(db, existingRepo, res)
+    )
