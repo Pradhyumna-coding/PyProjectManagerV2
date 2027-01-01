@@ -133,7 +133,12 @@ export function ProjectGitHubPane({ project, isLead }: ProjectGitHubPaneProps) {
     queryClient.invalidateQueries({ queryKey: ['project-github-link', project.slug] })
     queryClient.invalidateQueries({ queryKey: ['github-linked-repos'] })
     queryClient.invalidateQueries({ queryKey: ['github-repos'] })
+    queryClient.invalidateQueries({ queryKey: ['project', project.slug] })
     queryClient.invalidateQueries({ queryKey: ['project-branches', project.slug] })
+    queryClient.invalidateQueries({ queryKey: ['branch-head', project.slug] })
+    queryClient.invalidateQueries({ queryKey: ['commit-graph', project.slug] })
+    queryClient.invalidateQueries({ queryKey: ['repo-tree', project.slug] })
+    queryClient.invalidateQueries({ queryKey: ['file-blob', project.slug] })
   }
 
   const syncMutation = useMutation({
@@ -160,7 +165,7 @@ export function ProjectGitHubPane({ project, isLead }: ProjectGitHubPaneProps) {
     onSuccess: (updated: GithubRepoSafe) => {
       setError(null)
       queryClient.setQueryData(['project-github-link', project.slug], updated)
-      queryClient.invalidateQueries({ queryKey: ['github-linked-repos'] })
+      invalidateAll()
       notify('Fetched latest status from GitHub', 'success')
     },
     onError: (err) => {

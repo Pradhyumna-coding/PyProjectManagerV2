@@ -1,9 +1,49 @@
 import { apiClient } from './client'
-import type { GitBranch, GitTreeLayer } from '../types/git'
+import type { GitBranch, GitCommit, GitCommitGraph, GitTreeLayer } from '../types/git'
 
 export async function fetchProjectBranches(projectSlug: string): Promise<GitBranch[]> {
   const { data } = await apiClient.get<GitBranch[]>(
     `/projects/${encodeURIComponent(projectSlug)}/branches`,
+  )
+  return data
+}
+
+export async function fetchBranchHead(
+  projectSlug: string,
+  branch: string,
+): Promise<GitCommit> {
+  const encodedBranch = branch
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/')
+  const { data } = await apiClient.get<GitCommit>(
+    `/projects/${encodeURIComponent(projectSlug)}/branches/${encodedBranch}/head`,
+  )
+  return data
+}
+
+export async function fetchCommitGraph(
+  projectSlug: string,
+  options?: { commit?: string; depth?: number },
+): Promise<GitCommitGraph> {
+  const { data } = await apiClient.get<GitCommitGraph>(
+    `/projects/${encodeURIComponent(projectSlug)}/commits/graph`,
+    {
+      params: {
+        ...(options?.commit ? { commit: options.commit } : {}),
+        ...(options?.depth ? { depth: options.depth } : {}),
+      },
+    },
+  )
+  return data
+}
+
+export async function fetchCommitInfo(
+  projectSlug: string,
+  commitSha: string,
+): Promise<GitCommit> {
+  const { data } = await apiClient.get<GitCommit>(
+    `/projects/${encodeURIComponent(projectSlug)}/commits/${encodeURIComponent(commitSha)}`,
   )
   return data
 }

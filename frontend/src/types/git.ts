@@ -16,3 +16,14 @@ export interface GitTreeLayer {
 }
 
 export type GitTreeLayerEntry = GitTreeEntry
+
+export interface GitCommit {
+  id: string
+  author: string
+  committer: string
+  commit_time: string
+  message: string | null
+  parent_ids: string[]
+}
+
+export type GitCommitGraph = Record<string, GitCommit>
