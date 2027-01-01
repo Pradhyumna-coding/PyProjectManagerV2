@@ -33,13 +33,9 @@ PyProjectManager/
     │   ├── project_git.py
     │   ├── tasks.py
     │   ├── git_http.py
+            - /commits/graph, /commits/{commitSha}, /branches/{branch}/head
     │   ├── github_user.py
-    │   │   - /github/connect, /github/callback, /github/me, /github/disconnect
-    │   │   - /github/repos, /github/repos/{repoId}
     │   ├── github_project.py
-    │   │   - /projects/{projectSlug}/github (GET, DELETE)
-    │   │   - /github/repos/{repoId}/clone, /projects/{projectSlug}/github/upload, /projects/{projectSlug}/github/link
-    │   │   - /projects/{projectSlug}/github/fetch, /projects/{projectSlug}/github/sync
     │   └── dependencymanagers/
     │       ├── UserDependencies.py
     │       ├── TeamDependencies.py

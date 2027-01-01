@@ -14,6 +14,7 @@ import type { GitTreeEntry } from '../../types/git'
 interface RepoFileTreeProps {
   projectSlug: string
   branch: string
+  commit?: string
   activeFile: string
   onSelectFile: (filePath: string) => void
 }
@@ -33,6 +34,7 @@ function joinPath(parentPath: string, name: string): string {
 interface TreeFolderRowProps {
   projectSlug: string
   branch: string
+  commit?: string
   entry: GitTreeEntry
   fullPath: string
   depth: number
@@ -45,6 +47,7 @@ interface TreeFolderRowProps {
 function TreeFolderRow({
   projectSlug,
   branch,
+  commit,
   entry,
   fullPath,
   depth,
@@ -54,11 +57,14 @@ function TreeFolderRow({
   onToggle,
 }: TreeFolderRowProps) {
   const isOpen = expanded.has(fullPath)
+  const refKey = commit || branch
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['repo-tree', projectSlug, branch, fullPath],
-    queryFn: () => fetchTreeLayer(projectSlug, fullPath, { branch }),
+    queryKey: ['repo-tree', projectSlug, refKey, fullPath],
+    queryFn: () =>
+      fetchTreeLayer(projectSlug, fullPath, commit ? { commit } : { branch }),
     enabled: isOpen,
+    placeholderData: (prev) => prev,
     retry: false,
   })
 
@@ -137,6 +143,7 @@ function TreeFolderRow({
                     key={child.sha + childPath}
                     projectSlug={projectSlug}
                     branch={branch}
+                    commit={commit}
                     entry={child}
                     fullPath={childPath}
                     depth={depth + 1}
@@ -186,15 +193,18 @@ function TreeFolderRow({
 export function RepoFileTree({
   projectSlug,
   branch,
+  commit,
   activeFile,
   onSelectFile,
 }: RepoFileTreeProps) {
   // All folders start collapsed (closed) by default
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const refKey = commit || branch
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['repo-tree', projectSlug, branch, ''],
-    queryFn: () => fetchTreeLayer(projectSlug, '', { branch }),
+    queryKey: ['repo-tree', projectSlug, refKey, ''],
+    queryFn: () => fetchTreeLayer(projectSlug, '', commit ? { commit } : { branch }),
+    placeholderData: (prev) => prev,
     retry: false,
   })
 
@@ -244,6 +254,7 @@ export function RepoFileTree({
               key={entry.sha + fullPath}
               projectSlug={projectSlug}
               branch={branch}
+              commit={commit}
               entry={entry}
               fullPath={fullPath}
               depth={0}

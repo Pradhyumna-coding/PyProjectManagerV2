@@ -8,6 +8,7 @@ import {
   Copy,
   FolderOpen,
   GitBranch,
+  GitCommitHorizontal,
   Info,
   Search,
   Settings,
@@ -27,13 +28,15 @@ import type { User } from '../../types/user'
 import { formatBytes, truncateFileName } from '../../utils/format'
 import { detectLanguage, isMarkdownFile } from '../../utils/language'
 import { CodeViewer } from './CodeViewer'
+import { CommitsPane } from './CommitsPane'
 import { MarkdownPreview } from './MarkdownPreview'
 import { ProjectGitHubPane } from './ProjectGitHubPane'
 import { ProjectInfoPane } from './ProjectInfoPane'
 import { RepoFileTree } from './RepoFileTree'
 import { TasksPane } from './TasksPane'
 
-type LeftTab = 'files' | 'branches' | 'github' | 'info' | 'settings'
+type LeftTab = 'files' | 'github' | 'info' | 'settings'
+type RightTab = 'tasks' | 'branches' | 'commits'
 
 export function ProjectWindowPage() {
   const { projectSlug = '' } = useParams()
@@ -43,6 +46,7 @@ export function ProjectWindowPage() {
   const { notify } = useToast()
 
   const [leftTab, setLeftTab] = useState<LeftTab>('files')
+  const [rightTab, setRightTab] = useState<RightTab>('tasks')
   const [leftOpen, setLeftOpen] = useState(true)
   const [rightOpen, setRightOpen] = useState(true)
   const [switcherOpen, setSwitcherOpen] = useState(false)
@@ -61,6 +65,7 @@ export function ProjectWindowPage() {
 
   const activeFile = searchParams.get('file') || openTabs[0] || ''
   const selectedBranchParam = searchParams.get('branch') || ''
+  const selectedCommitParam = searchParams.get('commit') || ''
 
   const { data: project, isLoading: projectLoading, error: projectError } = useQuery({
     queryKey: ['project', projectSlug],
@@ -125,14 +130,20 @@ export function ProjectWindowPage() {
   }, [leftTab, canViewGithubTab])
 
   const activeBranch = selectedBranchParam || project?.default_branch || 'main'
+  const activeRefKey = selectedCommitParam || activeBranch
 
   const {
     data: blobContent,
     isLoading: blobLoading,
     error: blobError,
   } = useQuery({
-    queryKey: ['file-blob', projectSlug, activeBranch, activeFile],
-    queryFn: () => fetchFileBlob(projectSlug, activeFile, { branch: activeBranch }),
+    queryKey: ['file-blob', projectSlug, activeRefKey, activeFile],
+    queryFn: () =>
+      fetchFileBlob(
+        projectSlug,
+        activeFile,
+        selectedCommitParam ? { commit: selectedCommitParam } : { branch: activeBranch },
+      ),
     enabled: Boolean(projectSlug && activeFile),
     retry: false,
   })
@@ -186,6 +197,7 @@ export function ProjectWindowPage() {
     const nextParams = new URLSearchParams(searchParams)
     nextParams.set('file', clean)
     if (selectedBranchParam) nextParams.set('branch', selectedBranchParam)
+    if (selectedCommitParam) nextParams.set('commit', selectedCommitParam)
     setSearchParams(nextParams)
   }
 
@@ -205,8 +217,19 @@ export function ProjectWindowPage() {
   const selectBranch = (branchName: string) => {
     const nextParams = new URLSearchParams(searchParams)
     nextParams.set('branch', branchName)
+    nextParams.delete('commit')
     setSearchParams(nextParams)
     setBranchMenuOpen(false)
+  }
+
+  const selectCommitRef = (sha: string, isHead: boolean) => {
+    const nextParams = new URLSearchParams(searchParams)
+    if (isHead) {
+      nextParams.delete('commit')
+    } else {
+      nextParams.set('commit', sha)
+    }
+    setSearchParams(nextParams)
   }
 
   const cloneUrl = getCloneUrl(projectSlug)
@@ -308,16 +331,30 @@ export function ProjectWindowPage() {
             )}
           </div>
 
-          {/* Branch selector */}
+          {/* Branch selector (shows short SHA when viewing a specific commit) */}
           <div className="dropdown-anchor" ref={branchRef}>
             <button
               type="button"
               className="btn btn-secondary btn-sm mono"
               style={{ height: 26, gap: 6 }}
+              title={
+                selectedCommitParam
+                  ? `Viewing commit ${selectedCommitParam} — click to switch to a branch`
+                  : `Branch: ${activeBranch}`
+              }
               onClick={() => setBranchMenuOpen((v) => !v)}
             >
-              <GitBranch size={12} style={{ color: 'var(--accent-blue)' }} />
-              <span>{activeBranch}</span>
+              {selectedCommitParam ? (
+                <>
+                  <GitCommitHorizontal size={12} style={{ color: 'var(--accent-blue)' }} />
+                  <span>{selectedCommitParam.slice(0, 7)}</span>
+                </>
+              ) : (
+                <>
+                  <GitBranch size={12} style={{ color: 'var(--accent-blue)' }} />
+                  <span>{activeBranch}</span>
+                </>
+              )}
               <ChevronDown size={12} className="muted" />
             </button>
             {branchMenuOpen && (
@@ -331,7 +368,7 @@ export function ProjectWindowPage() {
                   </div>
                 ) : (
                   branches.map((b) => {
-                    const isCurrent = b.branch_name === activeBranch
+                    const isCurrent = !selectedCommitParam && b.branch_name === activeBranch
                     return (
                       <button
                         key={b.branch_name}
@@ -418,20 +455,6 @@ export function ProjectWindowPage() {
             >
               <FolderOpen size={16} />
             </button>
-            <button
-              type="button"
-              className={`stripe-btn ${leftOpen && leftTab === 'branches' ? 'active' : ''}`}
-              title="Branches"
-              onClick={() => {
-                if (leftOpen && leftTab === 'branches') setLeftOpen(false)
-                else {
-                  setLeftTab('branches')
-                  setLeftOpen(true)
-                }
-              }}
-            >
-              <GitBranch size={16} />
-            </button>
             {canViewGithubTab && (
               <button
                 type="button"
@@ -485,7 +508,13 @@ export function ProjectWindowPage() {
         <div className="ide-workspace with-right-stripe">
           {/* Left Tool Window */}
           {leftOpen && (
-            <aside className="ide-island" style={{ width: 248, flexShrink: 0 }}>
+            <aside
+              className="ide-island"
+              style={{
+                width: 248,
+                flexShrink: 0,
+              }}
+            >
               <div
                 style={{
                   display: 'flex',
@@ -503,13 +532,11 @@ export function ProjectWindowPage() {
                 <span>
                   {leftTab === 'files'
                     ? 'Files'
-                    : leftTab === 'branches'
-                      ? 'Branches'
-                      : leftTab === 'github'
-                        ? 'GitHub'
-                        : leftTab === 'info'
-                          ? 'Project Info'
-                          : 'Project Settings'}
+                    : leftTab === 'github'
+                      ? 'GitHub'
+                      : leftTab === 'info'
+                        ? 'Project Info'
+                        : 'Project Settings'}
                 </span>
               </div>
 
@@ -537,51 +564,14 @@ export function ProjectWindowPage() {
 
                   <div style={{ flex: 1, overflowY: 'auto', padding: '6px 4px' }}>
                     <RepoFileTree
-                      key={`${projectSlug}:${activeBranch}`}
+                      key={projectSlug}
                       projectSlug={projectSlug}
                       branch={activeBranch}
+                      commit={selectedCommitParam || undefined}
                       activeFile={activeFile}
                       onSelectFile={openFile}
                     />
                   </div>
-                </div>
-              )}
-
-              {leftTab === 'branches' && (
-                <div style={{ flex: 1, overflowY: 'auto', padding: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  {branches.length === 0 ? (
-                    <div className="muted" style={{ padding: 10, fontSize: 12 }}>
-                      No branches yet. Push your first commit to initialize <span className="mono">{project.default_branch}</span>.
-                    </div>
-                  ) : (
-                    branches.map((b) => (
-                      <button
-                        key={b.branch_name}
-                        type="button"
-                        onClick={() => selectBranch(b.branch_name)}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          height: 30,
-                          padding: '0 9px',
-                          borderRadius: 'var(--radius-sm)',
-                          background: b.branch_name === activeBranch ? 'var(--bg-active)' : 'transparent',
-                          color: b.branch_name === activeBranch ? 'var(--text-bright)' : 'var(--text-primary)',
-                        }}
-                      >
-                        <span className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12 }}>
-                          <GitBranch size={13} />
-                          {b.branch_name}
-                        </span>
-                        {b.branch_name === project.default_branch ? (
-                          <span className="badge" style={{ fontSize: 10 }}>default</span>
-                        ) : !b.is_local ? (
-                          <span className="badge" style={{ fontSize: 10 }}>remote</span>
-                        ) : null}
-                      </button>
-                    ))
-                  )}
                 </div>
               )}
 
@@ -820,8 +810,8 @@ git push -u origin ${project.default_branch}`}
                         {axios.isAxiosError(blobError) &&
                         blobError.response?.status === 404 &&
                         !getApiErrorMessage(blobError).toLowerCase().includes('empty')
-                          ? `${activeFile} was not found on branch "${activeBranch}".`
-                          : getApiErrorMessage(blobError, 'File not found on branch')}
+                          ? `${activeFile} was not found at ${selectedCommitParam ? `commit "${selectedCommitParam.slice(0, 7)}"` : `branch "${activeBranch}"`}.`
+                          : getApiErrorMessage(blobError, 'File not found')}
                       </div>
                     </div>
                   ) : blobContent !== undefined ? (
@@ -836,13 +826,91 @@ git push -u origin ${project.default_branch}`}
             )}
           </section>
 
-          {/* Right Tasks Island */}
-          {rightOpen && (
+          {/* Right Tool Window Island */}
+          {rightOpen && rightTab === 'tasks' && (
             <TasksPane
               projectId={project.project_id}
               projectSlug={project.slug}
               assignableUsers={assignableUsers}
             />
+          )}
+
+          {rightOpen && (rightTab === 'branches' || rightTab === 'commits') && (
+            <aside
+              className="ide-island"
+              style={{
+                width: 312,
+                flexShrink: 0,
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  height: 38,
+                  padding: '0 12px',
+                  borderBottom: '1px solid var(--border-subtle)',
+                  fontSize: 12.5,
+                  fontWeight: 500,
+                  color: 'var(--text-bright)',
+                  flexShrink: 0,
+                }}
+              >
+                <span>{rightTab === 'branches' ? 'Branches' : 'Commits'}</span>
+              </div>
+
+              {rightTab === 'branches' && (
+                <div style={{ flex: 1, overflowY: 'auto', padding: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  {branches.length === 0 ? (
+                    <div className="muted" style={{ padding: 10, fontSize: 12 }}>
+                      No branches yet. Push your first commit to initialize <span className="mono">{project.default_branch}</span>.
+                    </div>
+                  ) : (
+                    branches.map((b) => {
+                      const isCurrent = !selectedCommitParam && b.branch_name === activeBranch
+                      return (
+                        <button
+                          key={b.branch_name}
+                          type="button"
+                          onClick={() => selectBranch(b.branch_name)}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            height: 30,
+                            padding: '0 9px',
+                            borderRadius: 'var(--radius-sm)',
+                            background: isCurrent ? 'var(--bg-active)' : 'transparent',
+                            color: isCurrent ? 'var(--text-bright)' : 'var(--text-primary)',
+                          }}
+                        >
+                          <span className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12 }}>
+                            <GitBranch size={13} />
+                            {b.branch_name}
+                          </span>
+                          {b.branch_name === project.default_branch ? (
+                            <span className="badge" style={{ fontSize: 10 }}>default</span>
+                          ) : !b.is_local ? (
+                            <span className="badge" style={{ fontSize: 10 }}>remote</span>
+                          ) : null}
+                        </button>
+                      )
+                    })
+                  )}
+                </div>
+              )}
+
+              {rightTab === 'commits' && (
+                <CommitsPane
+                  key={`${projectSlug}:${activeBranch}`}
+                  projectSlug={projectSlug}
+                  branch={activeBranch}
+                  activeCommitSha={selectedCommitParam}
+                  onSelectCommit={selectCommitRef}
+                />
+              )}
+            </aside>
           )}
         </div>
 
@@ -851,11 +919,45 @@ git push -u origin ${project.default_branch}`}
           <div className="ide-stripe-group">
             <button
               type="button"
-              className={`stripe-btn ${rightOpen ? 'active' : ''}`}
+              className={`stripe-btn ${rightOpen && rightTab === 'tasks' ? 'active' : ''}`}
               title="Project Tasks (Alt+T)"
-              onClick={() => setRightOpen((v) => !v)}
+              onClick={() => {
+                if (rightOpen && rightTab === 'tasks') setRightOpen(false)
+                else {
+                  setRightTab('tasks')
+                  setRightOpen(true)
+                }
+              }}
             >
               <CheckSquare size={16} />
+            </button>
+            <button
+              type="button"
+              className={`stripe-btn ${rightOpen && rightTab === 'branches' ? 'active' : ''}`}
+              title="Branches"
+              onClick={() => {
+                if (rightOpen && rightTab === 'branches') setRightOpen(false)
+                else {
+                  setRightTab('branches')
+                  setRightOpen(true)
+                }
+              }}
+            >
+              <GitBranch size={16} />
+            </button>
+            <button
+              type="button"
+              className={`stripe-btn ${rightOpen && rightTab === 'commits' ? 'active' : ''}`}
+              title="Commits"
+              onClick={() => {
+                if (rightOpen && rightTab === 'commits') setRightOpen(false)
+                else {
+                  setRightTab('commits')
+                  setRightOpen(true)
+                }
+              }}
+            >
+              <GitCommitHorizontal size={16} />
             </button>
           </div>
         </aside>
@@ -864,7 +966,9 @@ git push -u origin ${project.default_branch}`}
       <StatusBar
         left={
           <span className="mono">
-            {project.slug} <span style={{ color: 'var(--text-dim)', margin: '0 6px' }}>|</span> branch: {activeBranch}
+            {project.slug}{' '}
+            <span style={{ color: 'var(--text-dim)', margin: '0 6px' }}>|</span>{' '}
+            {selectedCommitParam ? `commit: ${selectedCommitParam.slice(0, 7)}` : `branch: ${activeBranch}`}
           </span>
         }
         right={

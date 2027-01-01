@@ -1,6 +1,8 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Response, Path, Query
+from fastapi import APIRouter, Response, Path, Query, HTTPException
+from pygit2 import GitError
+from starlette import status
 
 from app.api.dependencymanagers.GitDependencies import (
     RepositoryDependence,
@@ -8,12 +10,12 @@ from app.api.dependencymanagers.GitDependencies import (
 )
 from app.api.dependencymanagers.ProjectDependencies import ProjectDependence
 from app.datamodels.git_models import (
-    GitBranch
+    GitBranch, GitCommit,
 )
 from app.git_services.git_service import (
     getFileBlob,
     getBranches,
-    MAX_FILE_SIZE, getRepoTreeLayer,
+    MAX_FILE_SIZE, getRepoTreeLayer, getCommitChain, getBranchHeadCommit, getCommitById,
 )
 
 router = APIRouter(prefix="/projects/{projectSlug}", tags=["projects_git"])
@@ -33,6 +35,100 @@ def getBranchesEndpoint(
         list[GitBranch] containing all branches in the repo of the project
     """
     return getBranches(repo, localOnly)
+
+
+@router.get("/branches/{branch:path}/head", response_model=GitCommit)
+def getBranchHeadEndpoint(
+    repo: RepositoryDependence,
+    branch: Annotated[str, Path()]
+):
+    """Get the head commit of a branch in repo
+
+    Args:
+        repo: Injected Repository
+        branch: Branch to get head of
+
+    Returns:
+        GitCommit model of head commit of given branch
+
+    Raises:
+        HTTPException: HTTP_404_NOT_FOUND If repo is empty or branch is not found
+    """
+
+    try:
+        return getBranchHeadCommit(repo, branch)
+    except GitError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Branch or Commit not found"
+        )
+
+
+@router.get("/commits/graph", response_model=dict[str, GitCommit])
+def getCommitGraphEndpoint(
+    repo: RepositoryDependence,
+    project: ProjectDependence,
+    initialCommitSha: Annotated[str|None, Query(alias="commit")]  = None,
+    depth: Annotated[int, Query(ge=1,le=20)] = 10,
+):
+    """Endpoint to get commits to form a commit graph.\n
+    Returns a dict containing current id with their GitCommit
+    so a graph can be created using the parent ids
+
+    Args:
+        repo: Injected Repository
+        project: Project details to gte default branch if initial commit not given
+        initialCommitSha: Optional commit sha of commit to start from
+        depth: The depth required to go through the commit history
+
+    Returns:
+        dict[str, GitCommit] which is GitCommit.id: GitCommit
+
+    Raises:
+        HTTPException HTTP_404_NOT_FOUND : If Initial commit is not found
+    """
+
+
+    try:
+        if not initialCommitSha:
+            initialCommitSha = getBranchHeadCommit(repo, project.default_branch).id
+            
+        return getCommitChain(
+            repo,
+            initialCommitSha,
+            depth
+        )
+    except GitError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Initial commit not found"
+        )
+
+@router.get("/commits/{commitSha}", response_model=GitCommit)
+def getCommitInfo(
+    repo: RepositoryDependence,
+    commitSha: Annotated[str, Path()]
+):
+    """Get info about a commit from its sha
+
+    Args:
+        repo: Injected Repository
+        commitSha: The commit sha of commit to get info of
+
+    Returns:
+        GitCommit model of the commit
+
+    Raises:
+        HTTPException HTTP_404_NOT_FOUND : If commit is not found
+
+    """
+    try:
+        return getCommitById(repo, commitSha)
+    except GitError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Commit not found"
+        )
 
 @router.get("/tree/file/{internalTreePath:path}")
 def getFileBlobEndpoint(

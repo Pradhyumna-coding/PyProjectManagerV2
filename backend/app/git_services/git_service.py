@@ -1,5 +1,5 @@
 import pygit2
-from pygit2 import Repository, GitError, Blob, Tree
+from pygit2 import Repository, GitError, Blob, Tree, Commit
 from pathlib import Path
 from fastapi.exceptions import HTTPException
 from fastapi import status
@@ -178,7 +178,7 @@ def getBranchHeadCommit(
     Raises:
         GitError: If the branch or commit does not exist
     """
-    commit = repo.revparse_single(branch)
+    commit = repo.revparse_single(branch).peel(Commit)
 
     return GitCommit.model_validate(commit)
 
@@ -198,6 +198,51 @@ def getCommitById(
     Raises:
         GitError: If the branch or commit does not exist
     """
-    commit = repo.revparse_single(commitSha)
+    commit = repo.get(commitSha).peel(Commit)
 
     return GitCommit.model_validate(commit)
+
+def getCommitChain(
+    repo: Repository,
+    lastCommitSha: str,
+    requiredDepth:int
+):
+    """Get dict containing id with GitCommit to make a graph of commits.\n
+    Searches for given depth and returns a dict with their ids and corresponding GitCommit
+
+    Args:
+        repo: Repository
+        lastCommitSha: Commit sha of commit to start from
+        requiredDepth:
+
+    Returns:
+        dict[str, GitCommit] which is GitCommit.id: GitCommit
+
+    Raises:
+        GitError if last commit is not found
+    """
+
+    def recurseCommitChain(
+        currentDepth: int,
+        commitDict: dict[str, GitCommit],
+        lastCommit: Commit
+    ):
+        if currentDepth<=0:
+            return
+
+        for parent in lastCommit.parents:
+            if str(parent.id) not in commitDict:
+                parentCommit = GitCommit.model_validate(parent)
+                commitDict[parentCommit.id] = parentCommit
+                recurseCommitChain(
+                    currentDepth-1, commitDict, parent
+                )
+    try:
+        commit: Commit = repo.get(lastCommitSha).peel(Commit)
+    except GitError:
+        raise
+    headCommit = GitCommit.model_validate(commit)
+    commitDict = {headCommit.id: headCommit}
+    recurseCommitChain(requiredDepth-1, commitDict, commit)
+
+    return commitDict
